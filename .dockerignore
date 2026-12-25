@@ -1,0 +1,12 @@
+*
+!dev
+!index.html
+!package.json
+!pnpm-lock.yaml
+!src
+!src-tauri
+!tsconfig.json
+!tsconfig.node.json
+!vite.config.ts
+src-tauri/gen
+src-tauri/target

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs before each commit. `git commit --no-verify` skips it.
+exec pnpm --silent check

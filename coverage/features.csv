@@ -1,0 +1,63 @@
+code,name,phases,tests
+E1,Engine updates,1,engine.rs:an_update_keeps_one_version_to_go_back_to|network.rs:brings_checks_and_runs_the_real_programs
+E2,"JS runtime, PO tokens, impersonation",1 3,network.rs:brings_checks_and_runs_the_real_programs
+E3,Retries,1,errors.rs:stops_trying_after_a_while|queue.rs:a_failed_one_comes_back_when_its_time_comes|actions.spec.ts:retry everything that failed
+E4,Queue survives closing,1,queue.rs:the_queue_survives_a_close|queue.rs:after_two_bad_closes_the_queue_waits
+E5,"Pause, stop, ask before closing",1,queue.rs:pausing_stops_everything_and_resuming_goes_on|queue.rs:removing_leaves_nothing_behind
+E6,Plain errors and log,1,errors.rs:knows_the_usual_complaints|queue.rs:failures_say_why_and_one_press_retries_them_all|queue.rs:a_site_that_gives_nothing_gets_a_second_try_and_the_right_reason
+E7,Speed limits and waits,1,queue.rs:leaves_the_wait_you_asked_for_between_two|args.rs:the_limit_and_the_session_reach_yt_dlp
+E8,Parallel downloads,1,queue.rs:only_as_many_as_you_say_run_at_once
+E9,"Size, free space, metered network",1 2,choice.rs:a_clip_weighs_its_part|files.rs:says_how_much_space_is_left
+E10,Sign-in and cookies,1 2,args.rs:the_limit_and_the_session_reach_yt_dlp|args.rs:a_password_never_reaches_the_arguments|queue.rs:a_password_opens_a_video_without_showing_up|actions.spec.ts:a video with a password asks for it
+E11,"Proxy, headers, region",2,args.rs:the_proxy_goes_where_and_when_you_said
+I1,"Paste, drop, clipboard, keys",1,actions.spec.ts:download a video|actions.spec.ts:paste works on every screen
+I2,Many links and lists,2,lists.rs:finds_the_links_of_any_text_once|lists.rs:a_list_of_songs_is_looked_for
+I3,Browser extension and links from other apps,3,actions.spec.ts:the extension understands the address of the app
+I4,Recipes and quick mode,2,choice.rs:a_recipe_applies_to_its_site_and_a_closer_one_wins|actions.spec.ts:a recipe saves the sentence and comes back to it|actions.spec.ts:a site with a recipe of its own starts with it
+I5,Search and watch later,3,actions.spec.ts:look for a video with words
+I6,Built-in browser and manifests,3,finder.rs:a_page_can_only_say_web_addresses|queue.rs:a_video_found_in_a_page_says_where_it_comes_from|actions.spec.ts:a page that nobody can read gives the video that it loads
+C1,"Quality, codec, container",1,choice.rs:a_new_link_takes_the_best_that_plays_anywhere|choice.rs:best_picture_and_smallest_file_choose_other_codecs|choice.rs:webm_only_holds_what_fits_in_it|actions.spec.ts:change the quality
+C2,Audio language and tracks,1,probe.rs:finds_the_original_language_of_a_dubbed_video|args.rs:several_languages_go_in_one_file
+C3,Clips and crop,1 3,args.rs:clips_say_where_to_cut|runner.rs:finds_the_clip_of_a_file
+C4,Chapters,2,actions.spec.ts:the options of a video change its sentence
+C5,SponsorBlock,2,args.rs:tags_and_extras_become_options
+C6,"Live, premieres, VR",3,actions.spec.ts:a premiere waits in the queue
+C7,Images and stories,3,gallery.rs:counts_the_photos_of_a_page|gallery.rs:photos_keep_their_order_in_their_names|actions.spec.ts:a page with photos says how many there are
+T1,Subtitles,1 2,args.rs:asks_for_written_or_automatic_subtitles_as_needed|srt.rs:a_clip_gets_its_own_lines_from_zero
+T2,Transcript and lyrics,2,srt.rs:a_text_says_each_sentence_once|actions.spec.ts:the transcript takes the player to the minute
+T3,"Description, comments, chat, JSON",2,finish.rs:comments_and_chats_read_like_a_conversation|args.rs:tags_and_extras_become_options
+A1,Audio formats,1,args.rs:sound_becomes_the_format_you_chose|choice.rs:sound_takes_the_source_that_needs_no_converting|actions.spec.ts:save just the audio
+A2,Tags and cover,2,args.rs:tags_and_extras_become_options|tags.rs:takes_the_first_good_answer
+A3,"Loudness, silence, speed",3,finish.rs:the_same_volume_leaves_the_picture_alone
+V1,Conversion,2,finish.rs:a_long_video_for_a_chat_gets_fewer_bits
+F1,File names,1 2,files.rs:names_work_on_any_disk|files.rs:a_taken_name_gets_a_number|files.rs:a_template_builds_the_name|args.rs:a_percent_sign_in_a_title_is_not_a_template
+F2,Folders and temporary folder,1,queue.rs:a_retry_can_change_the_folder|files.rs:folders_follow_the_order_you_chose
+L1,Library,1 3,queue.rs:a_download_ends_in_its_folder_and_in_the_library|library.rs:brings_the_files_of_a_folder_with_their_subtitles
+L2,Duplicates,2,links.rs:two_links_to_a_video_have_one_key|queue.rs:a_video_that_you_have_says_where_it_is|actions.spec.ts:a video that you have says it
+L3,Player and preview,2,actions.spec.ts:the transcript takes the player to the minute
+L4,Safe delete,1,actions.spec.ts:undo a delete|queue.rs:a_delete_takes_the_subtitles_too_and_leaves_the_rest
+L5,File date,1,files.rs:a_file_takes_the_day_of_the_video
+L6,Private mode,2,queue.rs:a_private_download_leaves_no_trace|actions.spec.ts:the private mode says it is on
+P1,Playlists,2,queue.rs:a_list_goes_to_the_queue_with_its_numbers_and_its_folder|actions.spec.ts:choose some videos of a list
+S1,Following channels,4,queue.rs:a_channel_brings_only_what_is_new_and_fits_its_rules|lists.rs:reads_your_subscriptions|actions.spec.ts:follow a channel from its sentence
+S2,Rules,4,follow.rs:rules_skip_what_you_said|actions.spec.ts:change the rules of a channel
+S3,Automatic cleanup,4,follow.rs:keeps_the_newest_and_the_ones_you_protect
+Y1,Schedule,4,queue.rs:each_one_waits_for_its_hour|system.rs:hours_can_cross_midnight|actions.spec.ts:leave a download for tonight
+Y2,Notifications,1 4,queue.rs:tells_you_when_one_finishes|notices.rs:each_service_gets_what_it_reads|notices.rs:a_list_says_it_once
+Y3,Queue view,1,queue.rs:only_as_many_as_you_say_run_at_once|runner.rs:adds_the_picture_and_the_sound
+Y4,Raw arguments and command,2,args.rs:tags_and_extras_become_options|args.rs:one_that_nobody_read_still_has_a_command
+Y5,Plugins and other engines,3,queue.rs:your_own_plugins_and_yt_dlp_run
+Y6,Actions when done,2,queue.rs:a_script_gets_the_files
+Y7,Settings backup and reset,2,queue.rs:settings_from_a_file_bring_no_programs
+Y8,Interface languages,3,actions.spec.ts:Spanish|words.rs:the_menus_speak_the_language_you_chose
+Y9,"Look, text size, access, help",1,actions.spec.ts:find an option by its name in yt-dlp|actions.spec.ts:the keyboard is enough
+Y10,"Menu bar, start at login, keep awake",2,tray.rs:says_how_much_is_done
+Y11,Installers and app updates,5,not yet
+Y12,"API, phone, command line",5,queue.rs:the_door_only_opens_with_its_key|queue.rs:a_link_from_a_phone_downloads_and_the_phone_can_watch_it|queue.rs:a_guest_brings_no_programs_and_no_folders
+Y13,"Plex, Jellyfin, podcasts",5,feed.rs:a_podcast_app_finds_the_file_and_the_day
+Y14,"Server, Docker, several users",6,queue.rs:two_people_in_a_server_only_see_their_own
+Y15,Windows and Linux,6,not yet
+X1,Out: DRM and pirate sites,,
+X2,Comes from yt-dlp: support for a site,,
+X3,Out: Android system features,,
+X4,"Not a request for a downloader (bug, empty, that project's upkeep)",,

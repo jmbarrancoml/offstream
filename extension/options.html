@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Send to Offstream</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --ground: light-dark(#f5f5f5, #1c1c1e);
+        --card: light-dark(#ffffff, #2a2a2c);
+        --ink: light-dark(#1d1d1f, #f2f2f3);
+        --soft: light-dark(#66666b, #a5a5ab);
+        --line: light-dark(#dcdce0, #45454a);
+      }
+      body {
+        margin: 0;
+        padding: 20px;
+        width: 400px;
+        box-sizing: border-box;
+        background: var(--ground);
+        color: var(--ink);
+        font: 14px/1.5 Geist, -apple-system, system-ui, sans-serif;
+      }
+      label {
+        display: block;
+        font-weight: 500;
+      }
+      p {
+        margin: 4px 0 12px;
+        color: var(--soft);
+      }
+      input,
+      button {
+        height: 36px;
+        box-sizing: border-box;
+        border-radius: 8px;
+        font: inherit;
+      }
+      input {
+        width: 100%;
+        padding: 0 12px;
+        border: 1px solid var(--line);
+        background: var(--card);
+        color: inherit;
+      }
+      button {
+        margin-top: 12px;
+        padding: 0 16px;
+        border: 0;
+        background: var(--ink);
+        color: var(--ground);
+        font-weight: 500;
+        cursor: pointer;
+      }
+      :focus-visible {
+        outline: 2px solid var(--ink);
+        outline-offset: 2px;
+      }
+      output {
+        margin-left: 12px;
+        color: var(--soft);
+      }
+    </style>
+  </head>
+  <body>
+    <form>
+      <label for="address">App address</label>
+      <p id="hint">Leave it empty to open the app on this computer with each link. To send links in the background or to another computer, paste the address from the app’s Settings › Phone and browser.</p>
+      <input id="address" aria-describedby="hint" placeholder="http://192.168.1.20:8765/#key=…" autocomplete="off" spellcheck="false" />
+      <button>Save</button>
+      <output role="status"></output>
+    </form>
+    <script type="module" src="options.js"></script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- macOS shows these reasons when it asks for permission. Tauri adds them to the Info.plist of the app. -->
+<plist version="1.0">
+<dict>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>To open, rename and delete the videos you save here.</string>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>To open, rename and delete the videos you save here.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>To open, rename and delete the videos you save here.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>To save your videos on this disk.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>To save your videos on this disk.</string>
+</dict>
+</plist>
