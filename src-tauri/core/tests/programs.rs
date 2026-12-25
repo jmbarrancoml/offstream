@@ -1,5 +1,5 @@
-//! The real yt-dlp and the real ffmpeg, without the network: they download a film made here from a site that runs here.
-//! They need both programs in the computer: cargo test -p ytdlp-core --test programs -- --ignored
+//! Tests the core with the real yt-dlp and ffmpeg, but without the network. They download a film that the test makes from
+//! a local site. You need both programs: `cargo test -p ytdlp-core --test programs -- --ignored`.
 
 mod desk;
 
@@ -54,7 +54,7 @@ fn shoot(folder: &Path) {
     }
 }
 
-/// The address of the film. The site lives as long as the tests.
+/// The address of the film. The site runs until the tests end.
 fn film() -> String {
     static HOST: OnceLock<String> = OnceLock::new();
     let host = HOST.get_or_init(|| {
@@ -93,7 +93,7 @@ fn real() -> Desk {
     Desk::with(&program("yt-dlp"), &program("ffmpeg"), |settings| settings.height = Some(360))
 }
 
-/// Downloads the film as you choose, and gives its files.
+/// Downloads the film with a choice, and returns its files.
 fn save(desk: &Desk, change: impl FnOnce(&mut Choice)) -> Vec<String> {
     let id = desk.start_link(&film(), change);
     let done = desk.wait(&id, State::Done);
@@ -275,7 +275,7 @@ fn a_pause_leaves_no_program_behind_and_goes_on_later() {
     near(look(&done.files[0]).1, 20.0);
 }
 
-/// yt-dlp reads its options in order, so `--version` at the end says whether it knows the ones before.
+/// yt-dlp reads its options in order, so with `--version` at the end it fails if it doesn't know one of the others.
 #[test]
 #[ignore = "needs yt-dlp and ffmpeg"]
 fn yt_dlp_knows_every_option_that_the_app_can_send() {

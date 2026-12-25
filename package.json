@@ -8,6 +8,7 @@
     "build": "tsc && vite build",
     "tauri": "tauri",
     "check": "node scripts/check.mjs",
+    "installer": "CI=true RUSTFLAGS=\"--remap-path-prefix=$HOME=~\" tauri build --target universal-apple-darwin --bundles dmg",
     "pictures": "playwright test screens --project=webkit --grep \"looks the same\" --update-snapshots=all",
     "prepare": "git config core.hooksPath .githooks"
   },

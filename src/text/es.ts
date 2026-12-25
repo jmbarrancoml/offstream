@@ -305,7 +305,7 @@ export const es: Text = {
     show: "Mostrar en el Finder",
     save: "Guardar en este dispositivo",
     open: "Abrir",
-    sleep: "Dormir el Mac al terminar",
+    sleep: "Poner el Mac en reposo al terminar",
     selected: (n) => `${n} seleccionadas`,
     removeSelected: "Quitar",
     unselect: "Deseleccionar",
@@ -410,7 +410,7 @@ export const es: Text = {
     pauseNone: "Sin espera",
     pauseHint: "Algunas webs te bloquean si descargas mucho seguido.",
     lowPriority: "Dar prioridad a otras apps",
-    awake: "Mantener el Mac despierto durante las descargas",
+    awake: "Evitar el reposo del Mac durante las descargas",
 
     recipesNone: "Para hacer una, pega un enlace, elige sus opciones y pulsa «Receta».",
     recipeSites: "Usarla automáticamente en",

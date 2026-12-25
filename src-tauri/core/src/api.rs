@@ -1,4 +1,4 @@
-//! Everything that a window can ask the core for, by name. The app's own window, the page for the phone and the server use it.
+//! The calls that a window can make to the core, by name. The app's window, the page for phones and the server use them.
 
 use crate::types::*;
 use crate::{Core, choice, door, files, notices, tags};
@@ -8,7 +8,7 @@ use serde_json::{Map, Value, json};
 use std::path::{Component, Path};
 use std::sync::Arc;
 
-/// Who asks. The window is on the computer itself. A guest comes through the door, with a key.
+/// Who makes the call: the window on this computer, or a guest who comes over HTTP with a key.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum From {
     Window,
@@ -21,7 +21,7 @@ pub const RISKY: [&str; 2] = ["script", "args"];
 struct Args(Map<String, Value>);
 
 impl Args {
-    /// One argument, as the type that the core needs. One that isn't there counts as null.
+    /// One argument, in the type that the core needs. A missing one counts as null.
     fn take<T: DeserializeOwned>(&mut self, name: &str) -> Result<T, Value> {
         serde_json::from_value(self.0.remove(name).unwrap_or_default()).map_err(|error| json!(format!("{name}: {error}")))
     }
@@ -31,7 +31,7 @@ impl Args {
     }
 }
 
-/// An answer of the core as JSON. The errors are a `Trouble` or a sentence.
+/// The core's answer as JSON. An error is a `Trouble` or a sentence.
 fn say<T: Serialize, E: Serialize>(done: Result<T, E>) -> Result<Value, Value> {
     done.map(|value| json!(value)).map_err(|error| json!(error))
 }
@@ -164,7 +164,7 @@ impl Core {
         }
     }
 
-    /// Reads a video and starts it as usual. It is what the browser extension and the Shortcuts of a phone ask for, and they only say which link.
+    /// Reads a video and downloads it with the default options. The browser extension and the phone shortcuts call this with a link and nothing else.
     pub fn add_link(&self, url: &str) -> Result<String, Trouble> {
         let ready = self.read(url, false)?;
         if ready.list.is_some() {
@@ -175,7 +175,7 @@ impl Core {
         Ok(title)
     }
 
-    /// A choice from outside. Its programs, its own options and its folder have to be in the settings of this computer.
+    /// A choice sent by a guest. Its programs, yt-dlp options and folder only count if they are in this computer's settings.
     fn trusted(&self, mut choice: Choice) -> Choice {
         let settings = self.settings();
         let saved = |field: &str, value: Value| settings.recipes.iter().any(|recipe| recipe.choice.get(field) == Some(&value));

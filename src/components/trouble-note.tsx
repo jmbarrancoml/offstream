@@ -19,10 +19,10 @@ const needsSession = new Set<Trouble["kind"]>(["login", "bot", "private", "membe
 
 type TroubleNoteProps = {
   trouble: Trouble;
-  /** The link that failed, for what depends on it. */
+  /** The link that failed. */
   url?: string;
   onRetry: (patch?: Partial<Choice>) => unknown;
-  /** The app took the link by another way, and this one isn't needed. */
+  /** Runs after the app queues a video that isn't out yet, to close the card. */
   onStarted?: () => void;
 };
 

@@ -1,5 +1,4 @@
-//! The words that the system draws and not the window: the menus, the notices and the question before quitting.
-//! The rest are in `src/text`.
+//! The texts that macOS shows: the menus, the notifications and the question before quitting. The rest are in `src/text`.
 
 pub struct Words {
     pub about: &'static str,
@@ -112,7 +111,7 @@ static ES: Words = Words {
     stay: "Seguir descargando",
 };
 
-/// The words for a language of the settings, where "system" is the one of the computer.
+/// The texts for a language in the settings. "system" means the computer's language.
 pub fn of(language: &str) -> &'static Words {
     let language = if language == "system" { sys_locale::get_locale().unwrap_or_default() } else { language.into() };
     if language.starts_with("es") { &ES } else { &EN }

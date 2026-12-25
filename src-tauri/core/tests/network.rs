@@ -1,5 +1,5 @@
-//! Goes to the real servers, so it only runs when you ask: cargo test -p ytdlp-core --test network -- --ignored
-//! It downloads some 250 MB to temporary folders and deletes them. The second test needs ffprobe.
+//! Downloads from the network, so it only runs with `cargo test -p ytdlp-core --test network -- --ignored`.
+//! It downloads about 250 MB to temporary folders and deletes them. The second test needs ffprobe.
 
 mod desk;
 
@@ -12,7 +12,7 @@ use ytdlp_core::engine::{Room, version_of};
 use ytdlp_core::types::*;
 use ytdlp_core::{Core, Nobody};
 
-/// Sintel, by the Blender Foundation (CC BY), in five ways, one after another so YouTube doesn't mind.
+/// Downloads Sintel, by the Blender Foundation (CC BY), in five ways. It does them one at a time so YouTube doesn't block it.
 #[test]
 #[ignore = "downloads from YouTube"]
 fn saves_a_real_video_in_five_ways() {

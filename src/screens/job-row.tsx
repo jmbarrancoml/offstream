@@ -16,7 +16,7 @@ import { t } from "@/text/text";
 
 type JobRowProps = {
   job: Job;
-  /** Moves the row one place, for the ones that wait. */
+  /** Moves the row one place. Only for waiting downloads. */
   onMove?: (by: 1 | -1) => void;
   first?: boolean;
 };
@@ -91,7 +91,7 @@ function Status({ job }: { job: Job }) {
   if (job.retryAt !== null && job.trouble) return `${t.trouble[job.trouble.kind].title} · ${t.jobs.retryIn(wait(job.retryAt - now))}`;
   const size = job.total ? t.jobs.of(bytes(job.bytes), bytes(job.total)) : job.bytes ? bytes(job.bytes) : null;
   const total = job.total !== null && bytes(job.total);
-  // What a list brought says its place, because the title alone doesn't tell where it comes from.
+  // A video from a list shows the list and its place in it, instead of the author.
   const from = job.list ? t.jobs.inList(job.list.place, job.list.count, job.list.title) : job.probe.author;
   const parts: Record<Job["state"], (string | null | false)[]> = {
     waiting: [job.startAt !== null && t.jobs.startsAt(moment(job.startAt)), from, total],
@@ -103,7 +103,7 @@ function Status({ job }: { job: Job }) {
   return parts[job.state].filter(Boolean).join(" · ");
 }
 
-/** The time now, once a second while it is needed. */
+/** The current time, updated once a second while `on` is true. */
 function useSeconds(on: boolean): number {
   const [now, setNow] = useState(() => Date.now() / 1000);
   useEffect(() => {

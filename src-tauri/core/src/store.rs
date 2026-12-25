@@ -9,7 +9,7 @@ use std::sync::Mutex;
 
 pub type Result<T> = rusqlite::Result<T>;
 
-/// Who has seen the videos that you downloaded yourself. They stay written after you delete the file.
+/// The name used for the videos that you downloaded yourself. The app remembers them after you delete the file.
 pub const ME: &str = "me";
 
 pub struct Store(Mutex<Connection>);
@@ -80,7 +80,7 @@ impl Store {
         self.list("SELECT body FROM follows ORDER BY rowid")
     }
 
-    /// Writes down that someone knows some videos: a channel that you follow, or `ME` for what you downloaded.
+    /// Marks some videos as seen, by a channel that you follow or by `ME` if you downloaded them.
     pub fn see(&self, who: &str, keys: impl IntoIterator<Item = String>) -> Result<()> {
         let mut db = self.db();
         let all = db.transaction()?;
@@ -114,7 +114,7 @@ impl Store {
         serde_json::from_str(&body).ok()
     }
 
-    /// Rows that an older version wrote and this one can't read are left out, not lost.
+    /// Skips the rows that this version can't read, but doesn't delete them.
     fn list<T: DeserializeOwned>(&self, query: &str) -> Result<Vec<T>> {
         let db = self.db();
         let mut rows = db.prepare(query)?;

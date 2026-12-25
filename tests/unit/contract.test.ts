@@ -3,13 +3,13 @@ import { readFileSync } from "node:fs";
 import ts from "typescript";
 import { describe, expect, test } from "vitest";
 
-// The window and the core are written in two languages, and no compiler looks at both.
-// These tests read the code of the two sides and fail when one changes and the other doesn't.
+// The window is in TypeScript and the core is in Rust, and no compiler checks that they match.
+// These tests read the code of both and fail when one changes and the other doesn't.
 
 const root = new URL("../../", import.meta.url).pathname;
 const read = (path: string) => readFileSync(root + path, "utf8");
 
-// ---- The shapes, as TypeScript has them
+// ---- The types in TypeScript
 
 const program = ts.createProgram(["src/core/types.ts", "src/core/core.ts"].map((path) => root + path), {
   strict: true,
@@ -32,7 +32,7 @@ const aliases = new Map(
     .map((one) => [one.name.text, checker.getTypeAtLocation(one)]),
 );
 const isObject = (type: ts.Type) => !!(type.flags & ts.TypeFlags.Object);
-/** The shapes with a name on both sides. The rest are compared by what they have. */
+/** The types that have a name in both. The others are compared by their fields. */
 const named = new Set([...aliases].filter(([, type]) => isObject(type)).map(([name]) => name));
 
 function shapeOf(type: ts.Type, itself = false): Shape {
@@ -66,7 +66,7 @@ function shapeOf(type: ts.Type, itself = false): Shape {
   return checker.typeToString(type);
 }
 
-// ---- The shapes, as Rust has them
+// ---- The types in Rust
 
 type Declared = { kind: "struct" | "enum"; renames: string | undefined; body: string };
 const declared = new Map<string, Declared>();
@@ -116,19 +116,19 @@ function fieldsInRust(name: string): Shape {
   if (found.kind === "enum") return lines.map((line) => renamed(line.replace(",", ""), found.renames)).sort().join("|");
   const fields = lines.map((line) => {
     const parts = line.match(/^(?:pub )?(\w+): (.+),$/);
-    // An attribute that this test doesn't know could change the name or take the field out.
+    // An attribute that this test doesn't know could rename the field or remove it.
     if (!parts) throw new Error(`Don't know how to read “${line}” in ${name}`);
     return [renamed(parts[1], found.renames), shapeInRust(parts[2])] as const;
   });
   return Object.fromEntries(fields.sort(([a], [b]) => a.localeCompare(b)));
 }
 
-/** What only one side needs to know, and why. */
+/** The fields that only one side has, and why. */
 const onlyInRust: Record<string, string[]> = {
   // The queue fills it in for each video of a list.
   Origin: ["list"],
 };
-/** Rust keeps these as any text, and the window knows which ones there are. */
+/** Rust accepts any text in these, and TypeScript has the list of values. */
 const anyText: Record<string, string[]> = { Settings: ["language", "text", "theme"] };
 
 describe("the shapes that cross between Rust and the window", () => {
@@ -145,17 +145,17 @@ describe("the shapes that cross between Rust and the window", () => {
       expect(here[field]).toMatch(/\|/);
       there[field] = here[field];
     }
-    // A field that can be left out is one that Rust takes as empty or as false.
+    // If a field is optional in TypeScript, Rust reads it as empty or false when it's missing.
     if (name === "Origin") for (const field of Object.keys(here)) here[field] = (here[field] as string).replace("boolean or nothing", "boolean");
     expect(here).toEqual(there);
   });
 });
 
-// ---- The questions
+// ---- The calls
 
 type Question = { name: string; args: string[] };
 
-/** The calls to some functions in a file, with their arguments: `call("pause", "id")`, `ask("read", { url, all })`. */
+/** Finds the calls to some functions in a file, with their arguments, like `call("pause", "id")` or `ask("read", { url, all })`. */
 function questions(path: string, ...callees: string[]): Question[] {
   const file = ts.createSourceFile(path, read(path), ts.ScriptTarget.ES2022, true);
   const found: Question[] = [];
@@ -209,13 +209,13 @@ describe("the questions of the window", () => {
     const code = read("src-tauri/src/commands.rs");
     const commands = [...code.matchAll(/#\[tauri::command\]\n(?:async )?fn (\w+)\((.*)\)/g)].map(([, name, parameters]) => ({
       name,
-      // Tauri fills in the ones that the window can't send.
+      // Tauri adds these arguments, so the window doesn't send them.
       args: [...parameters.matchAll(/(\w+): ([^,]+)/g)].filter(([, , type]) => !/^(AppHandle|Held|State<)/.test(type)).map(([, one]) => one).sort(),
     }));
     const given = code.match(/generate_handler!\[(.+?)\]/)![1].split(", ");
     expect(unique(given)).toEqual(unique(commands.map(({ name }) => name)));
 
-    // `invoke(slow ? "ask_slow" : "ask", …)` has no name to read, so those two go by hand.
+    // The test can't read the name in `invoke(slow ? "ask_slow" : "ask", …)`, so it adds those two by hand.
     const called = [...questions("src/core/tauri.ts", "invoke", "invoke<string[]>"), ...["ask", "ask_slow"].map((name) => ({ name, args: ["args", "name"] }))];
     const text = read("src/core/tauri.ts");
     expect(unique([...called.map(({ name }) => name), ...(text.includes('invoke<string[]>("take_added")') ? ["take_added"] : [])])).toEqual(unique(given));
@@ -227,7 +227,7 @@ test("the window hears everything that Rust says", () => {
   const said = ["lib", "menu", "tray", "finder"].flatMap((name) => [...read(`src-tauri/src/${name}.rs`).matchAll(/\.emit(?:_to\("main", |\()"(\w+)"/g)].map(([, topic]) => topic));
   const heard = [...topics, ...[...read("src/core/tauri.ts").matchAll(/\b(?:on|listen)(?:<\w+>)?\("(\w+)"/g)].map(([, topic]) => topic)];
   expect(unique(heard)).toEqual(unique(said));
-  // The page in a browser asks for the same topics to the door.
+  // The page in a browser asks the HTTP server for the same topics.
   const news = [...read("src-tauri/core/src/voice.rs").matchAll(/say\(Topic::\w+, "(\w+)"/g)].map(([, topic]) => topic);
   expect(unique(news)).toEqual(topics);
 });

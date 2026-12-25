@@ -1,4 +1,4 @@
-//! Alone in its program, because the list of what the app asks of the computer is the same for all the tests of one.
+//! This test has its own file because the tests of one file share the list of what the app asks the computer to do.
 
 mod desk;
 
@@ -13,7 +13,7 @@ fn the_computer_stays_awake_only_while_it_downloads() {
     desk.wait(&film, State::Done);
     said("stay awake\nrest again\n");
 
-    // Two in a row are two nights, and nobody asks twice for the same one.
+    // A second download keeps the computer awake again, and each start and stop is asked for once.
     let long = desk.start("long");
     desk.child(&long);
     said("stay awake\nrest again\nstay awake\n");

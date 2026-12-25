@@ -3,16 +3,22 @@
 use crate::types::*;
 use chrono::{DateTime, NaiveDate};
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 /// A disk allows 255 bytes. The rest is for the clip number, the language and the extension.
 const LONGEST: usize = 200;
 
-/// The folder of the person who uses the computer.
+/// The user's home folder.
 pub fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_default()
+}
+
+/// Adds a line at the end of a file. It writes the line and its end together, because `writeln!` writes them apart and two
+/// downloads could mix their lines.
+pub fn add_line(path: &Path, line: &str) -> io::Result<()> {
+    fs::File::options().create(true).append(true).open(path)?.write_all(format!("{line}\n").as_bytes())
 }
 
 /// A name that works on a Mac and also on a USB stick for Windows.
@@ -41,12 +47,12 @@ pub fn clean(name: &str) -> String {
     if name.is_empty() { "Untitled".into() } else { name.into() }
 }
 
-/// Whether a character is a drawing. Letters, numbers and signs of any language stay.
+/// Whether a character is an emoji. Letters, numbers and symbols of any language aren't.
 fn is_emoji(char: char) -> bool {
     matches!(char as u32, 0x1F000..=0x1FAFF | 0x2600..=0x27BF | 0x2B00..=0x2BFF | 0x2300..=0x23FF | 0xFE00..=0xFE0F | 0x200D | 0x20E3 | 0xE0020..=0xE007F)
 }
 
-/// The name of a file without its ending. What you wrote wins, then your template, then the title.
+/// The name of a file without its extension: the one you wrote, or else your template, or else the title.
 pub fn name_for(job: &Job, quality: &str) -> String {
     let Job { probe, choice, list, .. } = job;
     let place = list.as_ref().map(|list| format!("{:0width$}", list.place, width = list.count.to_string().len().max(2)));
@@ -79,7 +85,7 @@ pub fn name_for(job: &Job, quality: &str) -> String {
 /// What joins two pieces of a name.
 const JOINTS: [char; 5] = [' ', '-', '_', '·', ','];
 
-/// Fills a template. A piece without a value goes away with the hyphen, the underscore or the brackets around it.
+/// Fills a template. A piece without a value is removed, with the hyphen, underscore or brackets around it.
 fn fill(template: &str, pieces: &[(&str, &str)]) -> String {
     let mut out = String::new();
     let mut rest = template;
@@ -102,7 +108,7 @@ fn fill(template: &str, pieces: &[(&str, &str)]) -> String {
     out.trim_matches(JOINTS).into()
 }
 
-/// The folder of a download, with the one for its channel, site or type if you asked for it.
+/// The folder of a download, including the subfolder for its channel, site or type if you sort by one.
 pub fn folder_for(job: &Job) -> PathBuf {
     let Job { probe, choice, list, .. } = job;
     let base = PathBuf::from(&choice.folder);
@@ -115,7 +121,7 @@ pub fn folder_for(job: &Job) -> PathBuf {
     }
 }
 
-/// Finds a name that nobody has taken for a group of files that go together: "name", "name 2", "name 3".
+/// Finds a free name for a group of files that go together: "name", "name 2", "name 3".
 /// `endings` are what each file adds, like ".mp4" and ".en.srt".
 pub fn free_name(folder: &Path, name: &str, endings: &[String]) -> String {
     let taken = |name: &str| endings.iter().any(|ending| folder.join(format!("{name}{ending}")).exists());
@@ -134,7 +140,7 @@ pub fn carry(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn carry_across(from: &Path, to: &Path) -> io::Result<()> {
-    // A half copy never has the final name.
+    // An unfinished copy has another name.
     let part = to.with_file_name(format!(".{}.part", to.file_name().unwrap_or_default().to_string_lossy()));
     fs::copy(from, &part).and_then(|_| fs::rename(&part, to)).inspect_err(|_| drop(fs::remove_file(&part)))?;
     fs::remove_file(from)
@@ -146,7 +152,7 @@ pub fn set_date(path: &Path, day: &str) -> io::Result<()> {
     fs::File::options().write(true).open(path)?.set_modified(UNIX_EPOCH + Duration::from_secs(seconds))
 }
 
-/// The noon of a day like YYYY-MM-DD, in seconds since 1970. It is in UTC, and at noon no time zone moves it to another day.
+/// Noon UTC of a day like YYYY-MM-DD, in seconds since 1970. At noon, almost every time zone is still on the same day.
 pub fn noon_of(day: &str) -> Option<i64> {
     let day = NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
     Some(day.and_hms_opt(12, 0, 0)?.and_utc().timestamp())
@@ -161,7 +167,7 @@ pub fn now() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs_f64()
 }
 
-/// Bytes left on the disk of a folder, or of the first of its parents that exists.
+/// Free bytes on the disk of a folder. If the folder doesn't exist, it looks at its closest parent.
 pub fn space(folder: &Path) -> Option<u64> {
     use std::os::unix::ffi::OsStrExt;
     let folder = folder.ancestors().find(|path| path.exists())?;
@@ -200,6 +206,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lines_written_at_once_stay_whole() {
+        let path = std::env::temp_dir().join(format!("offstream-lines-{}", std::process::id()));
+        let words = ["one", "two", "three", "four"];
+        std::thread::scope(|scope| {
+            for word in words {
+                let path = &path;
+                scope.spawn(move || (0..250).for_each(|_| add_line(path, word).unwrap()));
+            }
+        });
+        let text = fs::read_to_string(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        assert_eq!(text.lines().filter(|line| words.contains(line)).count(), 1000);
+    }
+
+    #[test]
     fn names_work_on_any_disk() {
         assert_eq!(clean("Sintel: the film"), "Sintel - the film");
         assert_eq!(clean("AC/DC \"live\" 21:30"), "AC-DC 'live' 21-30");
@@ -236,7 +257,7 @@ mod tests {
         };
         let with = |template: &str| name(&|choice| choice.template = Some(template.into()));
         assert_eq!(with("{number}. {title} ({year}) [{quality}]"), "007. Bunny 🐰 (2014) [1080p]");
-        // Nobody says who the author is, so its hyphen goes too.
+        // There is no author, so the hyphen is removed too.
         assert_eq!(with("{author} - {title}"), "Bunny 🐰");
         assert_eq!(with("{title} ({author})"), "Bunny 🐰");
         assert_eq!(with("{title} ({author}, {year})"), "Bunny 🐰 (2014)");
@@ -250,7 +271,7 @@ mod tests {
     #[test]
     fn a_moment_has_a_day() {
         assert_eq!([-1.0, 0.0, 951_782_400.0, 1_415_620_800.0].map(day_of), ["1969-12-31", "1970-01-01", "2000-02-29", "2014-11-10"]);
-        // Some sites say something that isn't a moment.
+        // Some sites give a date that isn't valid.
         assert_eq!(day_of(1e18), "");
         assert_eq!(["2016-02-29", "2015-02-29", "2016", ""].map(noon_of), [Some(1_456_747_200), None, None, None]);
     }
@@ -262,7 +283,7 @@ mod tests {
         let [from, to] = ["a.mp4", "b.mp4"].map(|name| folder.join(name));
         let left = || fs::read_dir(&folder).unwrap().map(|file| file.unwrap().file_name().into_string().unwrap()).collect::<Vec<_>>();
         fs::write(&from, "film").unwrap();
-        // Nothing can take the name of a folder, so the move fails after the copy.
+        // A folder already has that name, so the move fails after the copy.
         fs::create_dir(&to).unwrap();
         assert!(carry_across(&from, &to).is_err());
         assert_eq!(fs::read_to_string(&from).unwrap(), "film");

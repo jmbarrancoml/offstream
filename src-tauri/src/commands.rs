@@ -1,4 +1,4 @@
-//! What the window can ask for. The core answers most of it, by name, in `ytdlp_core::api`. Here is what needs the computer itself.
+//! The commands of the window. The ones here open dialogs, files and windows. `ytdlp_core::api` answers the rest by name.
 
 use crate::finder;
 use serde_json::Value;
@@ -12,28 +12,28 @@ use ytdlp_core::{Core, door};
 
 type Held<'a> = State<'a, Arc<Core>>;
 
-/// Runs something slow away from the threads that move the window.
+/// Runs something slow on another thread, so the window doesn't freeze.
 async fn away<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
     tauri::async_runtime::spawn_blocking(work).await.expect("the work doesn't panic")
 }
 
-/// A quick question for the core. They are answered in the order they come.
+/// A quick call to the core. These are answered in order.
 #[tauri::command]
 fn ask(core: Held, name: &str, args: Value) -> Result<Value, Value> {
     api::call(core.inner(), From::Window, name, args)
 }
 
-/// A question that can take a while, like reading a link.
+/// A call that can take a while, like reading a link.
 #[tauri::command]
 async fn ask_slow(core: Held<'_>, name: String, args: Value) -> Result<Value, Value> {
     let core = core.inner().clone();
     away(move || api::call(&core, From::Window, &name, args)).await
 }
 
-/// A list of links or a backup of the settings is a small text. Anything longer is another kind of file.
+/// The limit for a text file, in bytes. A list of links or a settings backup is much smaller.
 const LONGEST_TEXT: u64 = 20_000_000;
 
-/// Asks for a text file and reads it. None when you close the question.
+/// Asks for a text file and reads it. Returns None if you cancel.
 #[tauri::command]
 async fn pick_text(app: AppHandle) -> Result<Option<String>, String> {
     away(move || {
@@ -64,7 +64,7 @@ fn take_added(waiting: State<crate::Waiting>) -> Vec<String> {
     std::mem::take(&mut *waiting.0.lock().unwrap_or_else(|broken| broken.into_inner()))
 }
 
-/// The page for the phone and the browser, with its key. None while it is off, and an error when the port is busy.
+/// The address for phones and the browser extension, with its key. It's None if the server is off, and an error if the port is in use.
 #[tauri::command]
 fn remote_address(doorway: State<crate::Doorway>) -> Result<Option<String>, String> {
     match &*doorway.0.lock().unwrap_or_else(|broken| broken.into_inner()) {
@@ -74,7 +74,7 @@ fn remote_address(doorway: State<crate::Doorway>) -> Result<Option<String>, Stri
     }
 }
 
-/// The window only touches files that the app downloaded.
+/// Fails if the app didn't download that file, because the window can't open any other.
 fn known(core: &Core, path: &str) -> Result<(), String> {
     if core.knows(path) { Ok(()) } else { Err("The app didn't download that file".into()) }
 }
@@ -98,7 +98,7 @@ fn reveal(app: AppHandle, core: Held, path: &str) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(|error| error.to_string())
 }
 
-/// It isn't a quick command, because on Windows a window made in one never answers.
+/// It's async because on Windows, a window created in a normal command freezes.
 #[tauri::command]
 async fn open_finder(app: AppHandle, url: String) -> Result<(), String> {
     finder::open(&app, &url)

@@ -8,16 +8,16 @@ import { t } from "@/text/text";
 type FilmStripProps = {
   strip: Strip | null;
   duration: number;
-  /** The parts to keep. Empty is the whole video. */
+  /** The clips to keep. Empty means the whole video. */
   clips: Clip[];
   /** Pass it to let people drag the ends. */
   onChange?: (clips: Clip[]) => void;
-  /** From 0 to 1. The frames get their colour as the video comes in. */
+  /** From 0 to 1. The frames get their colour as the video downloads. */
   progress?: number;
   className?: string;
 };
 
-/** The video as a row of frames. You cut a part with its ends, and it shows how much has arrived. */
+/** The video as a row of frames. You drag the ends to cut a clip, and it also shows the progress of the download. */
 export function FilmStrip({ strip, duration, clips, onChange, progress, className }: FilmStripProps) {
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
@@ -31,7 +31,7 @@ export function FilmStrip({ strip, duration, clips, onChange, progress, classNam
 
   const parts = clips.length ? clips : [{ from: 0, to: duration }];
   const kept = parts.reduce((total, part) => total + part.to - part.from, 0);
-  // The parts fill one after another, in the order they download.
+  // The clips fill one after another, in the order they download.
   let arrived = (progress ?? 1) * kept;
   const filled = parts.map(({ from, to }) => {
     const length = Math.min(to - from, Math.max(0, arrived));
@@ -44,7 +44,7 @@ export function FilmStrip({ strip, duration, clips, onChange, progress, classNam
     return Math.min(Math.max((x - edge.left) / edge.width, 0), 1) * duration;
   };
 
-  // With one part, the ends on the strip move it. More parts are edited in the options.
+  // You can drag the ends when there's one clip. With more, you edit them in the options.
   const editable = onChange && parts.length === 1;
   const frames = strip && size.width > 0 && <Frames strip={strip} duration={duration} width={size.width} height={size.height} />;
 

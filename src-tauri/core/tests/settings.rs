@@ -1,4 +1,4 @@
-//! What the settings change: accounts, the proxy, notices, copies, and the programs in use.
+//! Tests the settings for accounts, the proxy, messages, backups and the programs in use.
 
 mod desk;
 
@@ -21,7 +21,7 @@ fn an_account_opens_its_site_and_its_password_goes_away_with_it() {
     let id = desk.start("club");
     desk.wait(&id, State::Done);
     assert!(!desk.log().contains("mine"), "the log has the password");
-    // Without the account, its password isn't in the computer.
+    // Removing the account also deletes its password.
     let settings = desk.core.settings();
     let without = |site: &str| {
         desk.core.save_settings(Settings { accounts: settings.accounts.iter().filter(|one| one.site != site).cloned().collect(), ..settings.clone() });
@@ -46,7 +46,7 @@ fn a_country_block_goes_through_the_proxy() {
     assert_eq!(without.core.read("https://fake.test/abroad", false).unwrap_err().kind, TroubleKind::Region);
 }
 
-/// A service that keeps what it gets.
+/// A fake service that keeps the messages it gets.
 fn service() -> (String, Arc<Mutex<Vec<Value>>>) {
     let server = tiny_http::Server::http("127.0.0.1:0").unwrap();
     let address = format!("http://{}/hook", server.server_addr());
@@ -108,7 +108,7 @@ fn starting_over_keeps_your_recipes_and_your_accounts() {
     let desk = Desk::new(|_| {});
     let recipe = Recipe { id: "a".into(), name: "Music".into(), choice: Default::default(), sites: vec![] };
     let account = Account { site: "a.com".into(), user: "ana".into() };
-    // A reset forgets the programs of your own, and without others here the app would bring the real ones.
+    // A reset also clears your own programs. Without these fake ones, the app would download the real ones.
     desk::install(&desk.room.join("data"));
     let notice = Notice { kind: NoticeKind::Ntfy, to: "https://ntfy.sh/mine".into(), chat: String::new(), grouped: true };
     let yours = |settings| Settings { recipes: vec![recipe.clone()], accounts: vec![account.clone()], notices: vec![notice.clone()], language: "es".into(), ..settings };
@@ -154,7 +154,7 @@ fn says_which_programs_it_uses() {
     assert_eq!(engine.trouble.unwrap().kind, TroubleKind::Engine);
 }
 
-/// Asks by name, as the window and the page do.
+/// Calls the core by name, like the window and the page.
 fn ask(desk: &Desk, from: From, name: &str, args: Value) -> Result<Value, Value> {
     api::call(&desk.core, from, name, args)
 }
@@ -205,7 +205,7 @@ fn each_question_answers_by_its_name() {
     assert_eq!(say("get_engine", json!({}))["ytdlp"], "2026.01.02");
 }
 
-/// Each way in that takes a choice: a link that a phone sends can't run programs or write where it wants.
+/// Tries each call that takes a choice. A phone can't use one to run programs or write to another folder.
 #[test]
 fn a_guest_finds_no_other_way_in() {
     let desk = Desk::new(|settings| settings.parallel = 1);
@@ -239,7 +239,7 @@ fn a_guest_finds_no_other_way_in() {
     assert_eq!((json!(recipes[0].choice), &recipes[1].choice["folder"]), (json!({}), &json!(format!("{}/Music", mine.folder))));
 }
 
-/// What you saved in a recipe is yours, so a phone can use it as it is and change nothing in it.
+/// A phone can use the programs and folders saved in a recipe, but can't change them.
 #[test]
 fn a_guest_can_use_your_recipes() {
     let desk = Desk::new(|settings| {
@@ -271,7 +271,7 @@ fn a_question_that_makes_no_sense_says_what_is_wrong() {
     assert!(fails(From::Window, "explode", json!({})).contains("explode"));
     assert!(fails(From::Guest, "bring", json!({ "folder": "/" })).contains("bring"));
     assert!(fails(From::Window, "read", json!({ "url": "https://fake.test/empty-bot" })).contains(r#""kind":"bot""#));
-    // An order for one that is gone does nothing, and nothing breaks.
+    // A call for a download or channel that no longer exists does nothing.
     for name in ["pause", "resume", "remove", "retry", "trash", "unfollow"] {
         assert!(ask(&desk, From::Window, name, json!({ "id": "nobody" })).is_ok(), "{name}");
     }

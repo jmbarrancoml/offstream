@@ -3,7 +3,7 @@
 use crate::links;
 use crate::types::*;
 
-/// Finds the links of a text. A text of several lines without any link is a list of songs to look for.
+/// Finds the links in a text. Several lines without links count as a list of songs to search for.
 pub fn from_text(text: &str) -> Option<List> {
     let mut entries: Vec<Entry> = vec![];
     for url in addresses(text) {
@@ -26,7 +26,7 @@ fn addresses(text: &str) -> Vec<&str> {
     let mut rest = text;
     while let Some(at) = ["https://", "http://"].iter().filter_map(|start| rest.find(start)).min() {
         rest = &rest[at..];
-        // A comma ends it because it separates the columns of a CSV.
+        // A link ends at a comma, because commas separate the columns of a CSV.
         let end = rest.find(|char: char| char.is_whitespace() || matches!(char, '"' | '\'' | '<' | '>' | ',' | '|' | '\\' | ')' | ']' | '}')).unwrap_or(rest.len());
         let url = rest[..end].trim_end_matches(['.', ';']);
         if url.len() >= "http://a.b".len() {
@@ -37,7 +37,7 @@ fn addresses(text: &str) -> Vec<&str> {
     found
 }
 
-/// "Artist - Title" for each line. The files of the programs that export a playlist name their columns.
+/// Returns "Artist - Title" for each line. If the first line names the columns, as in an exported playlist, it uses them.
 fn songs(text: &str) -> Option<Vec<String>> {
     let mut lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     let header = columns(lines.next()?);
@@ -46,11 +46,11 @@ fn songs(text: &str) -> Option<Vec<String>> {
         (Some(title), Some(artist)) => lines.map(columns).filter_map(|row| Some(format!("{} - {}", row.get(artist)?, row.get(title)?))).collect(),
         _ => text.lines().map(str::trim).filter(|line| !line.is_empty()).map(String::from).collect(),
     };
-    // Long lines are prose, and one line is a search.
+    // Long lines aren't songs, and a single line is a normal search.
     (songs.len() > 1 && songs.iter().all(|song| song.chars().count() < 160)).then_some(songs)
 }
 
-/// The columns of a line of a CSV.
+/// The columns of one CSV line.
 fn columns(line: &str) -> Vec<String> {
     let mut out = vec![String::new()];
     let mut quoted = false;
@@ -70,7 +70,7 @@ pub fn encode(text: &str) -> String {
     text.bytes().map(|byte| if byte.is_ascii_alphanumeric() || b"-_.~".contains(&byte) { (byte as char).to_string() } else { format!("%{byte:02X}") }).collect()
 }
 
-/// The channels of the file that Google gives you with your subscriptions, or of an OPML from a feed reader: address and name.
+/// The address and name of each channel in Google's subscriptions file, or in an OPML file from a feed reader.
 pub fn subscriptions(text: &str) -> Vec<(String, String)> {
     let channel = |id: &str| format!("https://www.youtube.com/channel/{id}");
     if text.contains("<opml") {
@@ -112,7 +112,7 @@ mod tests {
         let list = from_text("Track Name,Artist Name(s),Album\n\"Hello, again\",Ana,One\nBye,Bo,Two\nMore,Cy,Three").unwrap();
         assert_eq!(list.entries[0].title, "Ana - Hello, again");
         assert_eq!(list.entries[0].url, "https://music.youtube.com/search?q=Ana%20-%20Hello%2C%20again#songs");
-        // A quote inside a column comes twice.
+        // In a CSV, a quote inside a column is written twice.
         assert_eq!(columns(r#""The ""best"", live",Ana"#), [r#"The "best", live"#, "Ana"]);
         assert_eq!(from_text("Ana - Hello\nBo - Bye").unwrap().entries.len(), 2);
         assert!(from_text("just some words").is_none() && from_text("").is_none());

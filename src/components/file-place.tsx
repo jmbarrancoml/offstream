@@ -5,11 +5,11 @@ import { t } from "@/text/text";
 
 type FilePlaceProps = {
   value: string | null;
-  /** What it says without a value. */
+  /** The text to show when there's no value. */
   none?: string;
   pick: () => Promise<string | null>;
   onChange: (value: string | null) => void;
-  /** Adds a button that takes the value off. */
+  /** Adds a button that clears the value. */
   clears?: boolean;
   button: string;
   className?: string;

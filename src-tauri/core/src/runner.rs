@@ -12,7 +12,7 @@ use std::process::{Command, Stdio};
 use std::sync::mpsc;
 use std::thread;
 
-/// How a download is going. Only the fields that changed carry something.
+/// How a download is going. Only the fields that changed have a value.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Progress {
     pub step: Option<Step>,
@@ -27,7 +27,7 @@ pub struct Progress {
 /// What the queue gives to a running download.
 pub struct Links<'a> {
     pub progress: &'a (dyn Fn(Progress) + Sync),
-    /// Tells the queue which process group is working. False means that somebody has stopped the download.
+    /// Tells the queue which process group is working. It returns false if the download was stopped.
     pub started: &'a (dyn Fn(i32) -> bool + Sync),
     pub log: &'a (dyn Fn(&str) + Sync),
 }
@@ -82,13 +82,13 @@ pub fn download(job: &Job, tools: &Tools, settings: &Settings, way: &Way, work: 
     }
     finish::write_texts(job, &mut parts)?;
     if parts.is_empty() {
-        return Err(Trouble::new(TroubleKind::Gone, "This link has nothing of what you chose to save"));
+        return Err(Trouble::new(TroubleKind::Gone, "This link doesn't have what you chose to save"));
     }
     (links.progress)(Progress { step: Some(Step::Moving), ..Default::default() });
     deliver(job, &plan, &parts)
 }
 
-/// Whether an ending is the one of a video or a sound, and not of what comes with it.
+/// Whether an extension is for video or audio. Subtitles, covers and other extras aren't.
 pub fn is_media(ending: &str) -> bool {
     ![".srt", ".txt", ".json", ".description", ".jpg", ".png", ".webp", ".lrc", ".nfo"].iter().any(|other| ending.ends_with(other))
 }
@@ -109,7 +109,7 @@ pub fn run(mut command: Command, tell_it: Option<&str>, low_priority: bool, link
         stop(group);
     }
     if let (Some(text), Some(mut input)) = (tell_it, child.stdin.take()) {
-        // One that ends before reading it says why by itself.
+        // If the program ends before it reads this, its own output says why.
         let _ = std::io::Write::write_all(&mut input, text.as_bytes());
     }
 
@@ -129,10 +129,10 @@ pub fn run(mut command: Command, tell_it: Option<&str>, low_priority: bool, link
             (links.log)(&line);
             complaints.push(line);
         } else if let Some((_, why)) = line.split_once("Server returned ") {
-            // yt-dlp only says that ffmpeg failed. This is why.
+            // yt-dlp only says that ffmpeg failed. This line of ffmpeg's has the reason.
             complaints.push(format!("ERROR: Server returned {why}"));
         } else if !line.contains("http") {
-            // ffmpeg writes addresses that carry your IP, and they don't belong in a message or a log.
+            // ffmpeg prints addresses that contain your IP, so the app keeps them out of messages and logs.
             if last.len() == 6 {
                 last.pop_front();
             }
@@ -185,7 +185,7 @@ struct Meter {
     clips: Vec<Clip>,
     clip: usize,
     total: Option<u64>,
-    /// Bytes of the files that are whole.
+    /// Bytes of the finished files.
     done: u64,
 }
 
@@ -225,7 +225,7 @@ impl Meter {
         if status == "finished" {
             self.done = so_far;
         }
-        // The size was a guess, and the files can weigh more.
+        // The size was an estimate, and the files can be larger.
         let total = self.total.max(Some(self.done.max(so_far)).filter(|_| self.total.is_some())).or(size.map(|size| self.done + size));
         let speed = number(speed);
         Some(Progress {
@@ -322,13 +322,13 @@ fn cut_subtitles(job: &Job, plan: &Plan, ffmpeg: &Path, parts: &mut Parts, setti
         command.args(["-c", "copy", "-c:s", codec]).arg(&joined);
         (links.progress)(Progress { step: Some(Step::Joining), ..Default::default() });
         run(command, None, settings.low_priority, links, |_| {})?;
-        // `write_texts` takes the loose ones away, after reading them if you want the text.
+        // `write_texts` deletes the separate subtitle files, and reads them first if you want the transcript.
         fs::rename(&joined, &video).map_err(failed)?;
     }
     Ok(())
 }
 
-/// Saves the sound of the video in a file of its own.
+/// Saves the video's audio in a separate file.
 fn split_sound(job: &Job, plan: &Plan, ffmpeg: &Path, parts: &mut Parts, settings: &Settings, links: &Links) -> Result<(), Trouble> {
     let source = plan.sounds.first();
     let codec = source.map_or(SoundCodec::Aac, |one| one.codec);
@@ -376,7 +376,7 @@ fn deliver(job: &Job, plan: &Plan, parts: &Parts) -> Result<Vec<PathBuf>, Troubl
             let to = folder.join(format!("{name}{ending}"));
             files::carry(path, &to).map_err(failed)?;
             if let (FileDate::Published, Some(day)) = (choice.date, &probe.published) {
-                // A disk that doesn't keep dates is no reason to lose the download.
+                // Some disks can't store dates. The download is still good.
                 let _ = files::set_date(&to, day);
             }
             done.push(to);
@@ -385,7 +385,7 @@ fn deliver(job: &Job, plan: &Plan, parts: &Parts) -> Result<Vec<PathBuf>, Troubl
     Ok(done)
 }
 
-/// 75.4 gives "1.15", because a name can't have a colon.
+/// Turns 75.4 into "1.15", because a file name can't have a colon.
 fn spoken(seconds: f64) -> String {
     let all = seconds as u64;
     let (hours, minutes, seconds) = (all / 3600, all / 60 % 60, all % 60);
@@ -424,7 +424,7 @@ mod tests {
         meter.read("[download] Destination: b");
         let second = meter.read("frame= 10 size= 9KiB time=00:00:10.00 bitrate=1 speed=  2x").unwrap();
         assert_eq!((second.bytes, second.left), (Some(200), Some(10.0)));
-        // Before it starts it has no speed, and nobody knows how long is left.
+        // Before it starts there is no speed or time left.
         assert_eq!(meter.read("frame= 0 size= 0KiB time=00:00:00.00 bitrate=1 speed=0x").unwrap().left, None);
     }
 
@@ -433,7 +433,7 @@ mod tests {
         let clips = [Clip { from: 100.0, to: 110.5 }, Clip { from: 60.1, to: 75.0 }];
         assert_eq!(clip_of("part-000060099-000075000", &clips), Some(clips[1]));
         assert_eq!(clip_of("whole", &clips), None);
-        // Two that start or end together are still two.
+        // Two clips that start or end at the same time are still two clips.
         let close = [Clip { from: 5.0, to: 9.0 }, Clip { from: 5.0, to: 7.0 }, Clip { from: 6.0, to: 7.0 }];
         assert_eq!(["part-000005000-000007000", "part-000006000-000007000"].map(|part| clip_of(part, &close)), [Some(close[1]), Some(close[2])]);
     }

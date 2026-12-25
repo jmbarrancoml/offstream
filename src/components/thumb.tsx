@@ -7,14 +7,14 @@ import { cn } from "@/lib/utils";
 
 type ThumbProps = {
   of: Pick<Probe, "thumbnail" | "duration"> & { strip?: Probe["strip"] };
-  /** How long the part that you keep is, when it isn't the whole video. */
+  /** The length of your clips, when you don't download the whole video. */
   length?: number | null;
-  /** It's only sound. Without a picture, the icon says so. */
+  /** For audio only. If there's no picture, it shows a music icon. */
   sound?: boolean;
   className?: string;
 };
 
-/** The picture of a video. Move over it to go through the video, when the site gives its frames. */
+/** The picture of a video. If the site has its frames, you can move the pointer over it to go through the video. */
 export function Thumb({ of: { thumbnail, strip, duration }, length, sound, className }: ThumbProps) {
   const Icon = sound ? Music : Film;
   const [at, setAt] = useState<{ part: number; height: number } | null>(null);

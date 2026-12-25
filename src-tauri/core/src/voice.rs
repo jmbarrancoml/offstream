@@ -1,4 +1,4 @@
-//! Says what changes: to the window at once, and to whoever asks from outside when it asks.
+//! Reports what changes. The window gets each change right away, and phones and browsers get them when they ask.
 
 use crate::types::*;
 use crate::{Core, Listener, files};
@@ -6,7 +6,7 @@ use serde_json::{Value, json};
 use std::sync::{Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-/// How long a question from outside waits for news.
+/// How long a request from a phone or browser waits for a change.
 const PATIENCE: Duration = Duration::from_secs(25);
 
 #[derive(Clone, Copy)]
@@ -27,7 +27,7 @@ pub struct Voice {
 
 impl Voice {
     pub fn new(listener: impl Listener) -> Self {
-        // The count starts at the time of day, so it also grows from one run of the app to the next.
+        // The count starts from the clock, so it's also higher each time the app opens.
         let start = (files::now() * 1000.0) as u64;
         Self { listener: Box::new(listener), marks: Mutex::new([start; 5]), news: Condvar::new() }
     }
@@ -71,7 +71,7 @@ impl Voice {
         self.listener.finished(job);
     }
 
-    /// Waits until something is newer than `since`, and gives the marks. After a while it gives them anyway.
+    /// Waits until something is newer than `since`, or until time runs out, and returns the marks.
     fn wait(&self, since: u64, patience: Duration) -> [u64; 5] {
         let marks = self.marks();
         *self.news.wait_timeout_while(marks, patience, |marks| marks.iter().all(|mark| *mark <= since)).unwrap_or_else(|broken| broken.into_inner()).0
@@ -79,7 +79,7 @@ impl Voice {
 }
 
 impl Core {
-    /// What changed after `since`, which is the `at` of the answer before. Zero asks for everything.
+    /// What changed after `since`, the `at` of the previous answer. Zero returns everything.
     pub fn changes(&self, since: u64) -> Value {
         self.changes_within(since, PATIENCE)
     }
@@ -114,7 +114,7 @@ mod tests {
         voice.library(vec![]);
         let then = voice.wait(at, Duration::from_secs(5));
         assert!(then[Topic::Library as usize] > at && then[Topic::Jobs as usize] <= at);
-        // Without news it answers when its patience ends.
+        // Without changes, it answers when the wait ends.
         let last = *then.iter().max().unwrap();
         assert_eq!(voice.wait(last, Duration::from_millis(10)), then);
     }

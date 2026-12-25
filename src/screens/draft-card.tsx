@@ -19,7 +19,7 @@ import { Sentence } from "@/sentence/sentence";
 import { applyRecipe, choose, closeOptions, download, openOptions, read, removeDraft, saveRecipe, takeWhole, useApp, type Draft } from "@/state";
 import { t } from "@/text/text";
 
-/** A link that is ready to download: what it is, what will happen, and the button. */
+/** The card of a link that you haven't downloaded yet. */
 export function DraftCard({ draft, main }: { draft: Draft; main: boolean }) {
   const { id, probe, choice, plan } = draft;
   const open = useApp((state) => state.open?.id === id);
@@ -38,7 +38,7 @@ export function DraftCard({ draft, main }: { draft: Draft; main: boolean }) {
   );
 }
 
-/** While the app reads the link, and when it can't. */
+/** The card while the app reads the link, or if it can't read it. */
 function Unknown({ draft: { id, url, words, trouble, armed } }: { draft: Draft }) {
   return (
     <div className="flex min-h-18 flex-col justify-center gap-1 pr-8">
@@ -64,7 +64,7 @@ type KnownProps = { draft: Draft; probe: Probe; choice: Choice; plan: Plan; main
 
 function Known({ draft, probe, choice, plan, main, open }: KnownProps) {
   const { id, list, had, whole, words, marks } = draft;
-  // A search is there to choose from.
+  // The results of a search start open, so you can choose.
   const [videos, setVideos] = useState(list?.kind === "search");
   const nothing = list !== null && !draft.follow && !marks.some((mark) => mark.on);
   const title = words ? t.list.results(words) : probe.title;
@@ -139,7 +139,7 @@ function Note({ text, action, onAction }: { text: string; action: string; onActi
   );
 }
 
-/** Seconds since 1970 of the next time that the clock gives an hour. */
+/** The next time it will be this hour, in seconds since 1970. */
 function nextTime(hour: number): number {
   const date = new Date();
   date.setHours(hour, 0, 0, 0);

@@ -147,7 +147,7 @@ export function Library() {
   );
 }
 
-/** How much each channel takes, the largest first. */
+/** The disk space of each channel, the largest first. */
 function Space({ items, onChoose }: { items: Item[]; onChoose: (author: string) => void }) {
   const sizes = new Map<string, number>();
   for (const { author, bytes: size } of items) sizes.set(author ?? "", (sizes.get(author ?? "") ?? 0) + size);
@@ -199,7 +199,7 @@ function Row({ item }: { item: Item }) {
           </p>
         </div>
         {item.missing ? (
-          // A phone has no room for it, and the menu next to it does the same.
+          // It doesn't fit on a phone, where the menu next to it does the same.
           <Button variant="outline" size="sm" onClick={() => addLinks(item.url)} className="max-sm:hidden">
             {t.library.again}
           </Button>

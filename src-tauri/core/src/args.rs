@@ -26,17 +26,17 @@ fn path(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
 
-/// How to ask for a link: whether the proxy goes first, the page it comes from, and the passwords, which travel apart from the arguments.
+/// How to request a link: whether to use the proxy, the page it comes from, and the passwords, which never go in the arguments.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Way {
-    /// The site said that this country can't watch it.
+    /// The site said that the video isn't available in this country.
     pub blocked: bool,
     pub page: Option<String>,
-    /// A piece of configuration for yt-dlp's standard input. Any program can read the arguments of another, and nobody reads this.
+    /// Configuration that yt-dlp reads from standard input. Other programs can see its arguments, but not this.
     pub secrets: Option<String>,
 }
 
-/// Writes the passwords as yt-dlp reads them.
+/// Writes the passwords in yt-dlp's configuration format.
 pub fn secrets(account: Option<(&str, &str)>, video: Option<&str>) -> Option<String> {
     let quote = |text: &str| format!("'{}'", text.replace('\'', "'\"'\"'"));
     let account = account.map(|(user, password)| format!("--username {}\n--password {}\n", quote(user), quote(password)));
@@ -50,7 +50,7 @@ fn proxy<'a>(url: &str, settings: &'a Settings, way: &Way) -> Option<&'a str> {
     settings.proxy.as_deref().filter(|proxy| !proxy.trim().is_empty() && here && (settings.proxy_use == ProxyUse::Always || way.blocked))
 }
 
-/// What every call needs: the programs, the session, and none of the settings of the yt-dlp in your terminal.
+/// The arguments of every call: the programs, the session, and the option to ignore your own yt-dlp configuration.
 fn common(url: &str, item: Option<u32>, tools: &Tools, settings: &Settings, way: &Way) -> Vec<String> {
     let mut args = vec![];
     if way.secrets.is_some() {
@@ -121,7 +121,7 @@ pub fn to_read(url: &str, item: Option<u32>, most: Option<usize>, tools: &Tools,
     args
 }
 
-/// The part that says what to download, the same for the app and for the command you copy.
+/// The arguments that say what to download. The app and the command you copy share them.
 fn essence(probe: &Probe, choice: &Choice, plan: &Plan) -> Vec<String> {
     let mut args = vec![];
     let only_sound = choice.take == Take::Sound || (plan.picture.is_none() && !probe.sounds.is_empty());
@@ -206,7 +206,7 @@ fn extras(args: &mut Vec<String>, probe: &Probe, choice: &Choice) {
     subtitles(args, probe, choice);
 }
 
-/// The languages to download: the ones you chose, and one to write the text from when you want the text.
+/// The subtitle languages to download: the ones you chose, plus the one that the transcript comes from if you want it.
 fn subtitle_languages(probe: &Probe, choice: &Choice) -> Vec<String> {
     let mut languages = choice.subtitles.as_ref().map(|chosen| chosen.languages.clone()).unwrap_or_default();
     let reads = choice.extras.iter().any(|one| matches!(one, Extra::Transcript | Extra::Lyrics));
@@ -216,7 +216,7 @@ fn subtitle_languages(probe: &Probe, choice: &Choice) -> Vec<String> {
     languages
 }
 
-/// The subtitles in the language that people speak in the video: written by someone, or else automatic.
+/// The subtitles in the video's own language. Written ones go before automatic ones.
 pub fn spoken_subtitle(probe: &Probe) -> Option<String> {
     let base = |code: &str| code.split('-').next().unwrap_or_default().to_string();
     let spoken = probe.sounds.iter().find(|one| one.original).and_then(|one| one.language.as_deref()).map(base);
@@ -238,7 +238,7 @@ fn formats(choice: &Choice, plan: &Plan, only_sound: bool) -> String {
     };
     match ids.join("+") {
         ids if ids.is_empty() => closest,
-        // You asked for this one, so another one won't do.
+        // You chose this exact format, so there's no fallback.
         ids if choice.format.is_some() => ids,
         ids => format!("{ids}/{closest}"),
     }
@@ -293,12 +293,12 @@ fn subtitles(args: &mut Vec<String>, probe: &Probe, choice: &Choice) {
     if texts {
         push(args, &["--convert-subs", "srt"]);
     }
-    // The ones of a clip have to be cut first, and the app puts them in afterwards.
+    // A clip's subtitles have to be cut first. The app embeds them afterwards.
     let inside = choice.subtitles.as_ref().is_some_and(|chosen| chosen.place == Place::Inside && !chosen.languages.is_empty());
     if inside && choice.clips.is_empty() && matches!(choice.take, Take::Video | Take::Both) {
         push(args, &["--embed-subs"]);
         if choice.extras.is_empty() {
-            // Without this one, yt-dlp leaves the loose files too.
+            // Otherwise yt-dlp also keeps the separate subtitle files.
             push(args, &["--compat-options", "no-keep-subs"]);
         }
     }
@@ -317,7 +317,7 @@ pub fn to_copy(probe: &Probe, choice: &Choice, plan: &Plan) -> Vec<String> {
     args
 }
 
-/// The command that the app runs. It leaves everything in `work`, and the app moves it when it is whole.
+/// The command that the app runs. It downloads to `work`, and the app moves the files when they're finished.
 pub fn to_run(job: &Job, plan: &Plan, tools: &Tools, settings: &Settings, way: &Way, work: &Path, limit: Option<u64>) -> Vec<String> {
     let Job { probe, choice, .. } = job;
     let mut args = common(&probe.url, probe.item, tools, settings, way);
@@ -397,7 +397,7 @@ mod tests {
         });
         assert!(args.contains(&"Queen%(nothing|)s:%(meta_artist)s".into()) && args.contains(&"Live\\: 100%%%(nothing|)s:%(meta_album)s".into()));
         assert!(args.contains(&"--write-comments".into()));
-        // The text comes from the language of the film, which someone wrote.
+        // The transcript comes from the written subtitles in the film's language.
         assert_eq!(after(&args, "--sub-langs"), Some("en"));
         assert_eq!((after(&args, "--sponsorblock-mark"), after(&args, "--sponsorblock-remove")), (Some("intro"), Some("sponsor,selfpromo")));
         assert_eq!(args.iter().filter(|one| *one == "--").count(), 1);

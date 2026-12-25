@@ -108,7 +108,7 @@ impl Channel {
         fs::write(&self.file, serde_json::json!({ "_type": "playlist", "title": "Channel", "entries": entries }).to_string()).unwrap();
     }
 
-    /// Follows it, with the videos that it has now already seen.
+    /// Follows the channel. The videos it has now count as seen.
     fn follow(&self, desk: &Desk, change: impl FnOnce(&mut Follow)) -> String {
         let choice = desk.core.read("https://fake.test/film", false).unwrap().choice;
         let mut follow = Follow::new(ListKind::Channel, &self.url(), "Channel", choice);
@@ -120,7 +120,7 @@ impl Channel {
     }
 }
 
-/// Looks now, and waits until the look ends.
+/// Checks the channels now and waits until it finishes.
 fn look(desk: &Desk) -> Follow {
     desk.core.check_follows(None);
     until("it looks", || desk.core.follows().pop().filter(|follow| follow.checked > 0.0))
@@ -138,7 +138,7 @@ fn a_channel_goes_from_the_oldest_and_stops_at_the_limit_of_the_day() {
     channel.publish(&["three", "two", "one"]);
     assert_eq!(look(&desk).today, 2);
     assert_eq!(queue(&desk), ["one", "two"]);
-    // The next look of the same day leaves the third for tomorrow, without losing it.
+    // Another check on the same day leaves the third one for tomorrow.
     look(&desk);
     assert_eq!(queue(&desk).len(), 2);
     let yesterday = Follow { counted: "2020-01-01".into(), ..desk.core.follows().remove(0) };
@@ -170,7 +170,7 @@ fn the_videos_that_you_take_with_a_new_channel_are_of_the_channel() {
     desk.core.start_list("Channel", "fake", 2, picked, &ready.choice, &Origin { follow: Some(id.clone()), ..Default::default() }).unwrap();
     until("the library has them", || (desk.core.library().len() == 2).then_some(()));
     assert!(desk.core.library().iter().all(|item| item.follow.as_ref() == Some(&id)));
-    // The next look doesn't bring them again.
+    // The next check doesn't download them again.
     look(&desk);
     assert_eq!(queue(&desk).len(), 2);
 }
@@ -207,7 +207,7 @@ fn a_channel_keeps_the_newest_and_the_ones_you_protect() {
     until("the library has them", || (desk.core.library().len() == 3).then_some(()));
     assert!(desk.seen.finished.lock().unwrap().is_empty(), "a quiet channel says nothing");
     desk.core.protect(&titled(&desk, "one").id, true);
-    // The dates of the files tell which is the newest, and these three are of the same second.
+    // The newest one depends on the date, and these three finished in the same second.
     for (title, finished) in [("one", 1), ("two", 2), ("three", 3)] {
         desk.store().save_item(&Item { finished, ..titled(&desk, title) }).unwrap();
     }
@@ -217,7 +217,7 @@ fn a_channel_keeps_the_newest_and_the_ones_you_protect() {
     until("it cleans", || (desk.core.library().len() == 2).then_some(()));
     assert_eq!(names(&desk.room.join("out")), ["one.en.srt", "one.mp4", "three.en.srt", "three.mp4"]);
     assert!(desk.core.library().iter().all(|item| item.follow.as_ref() == Some(&id)));
-    // What it throws away doesn't come back in the next look.
+    // The next check doesn't download the deleted video again.
     look(&desk);
     assert!(!queue(&desk).contains(&"two".to_string()));
 }

@@ -1,4 +1,4 @@
-//! The icon in the menu bar: how the downloads go, and the two or three things you do without opening the window.
+//! The menu bar icon. It shows the progress, and its menu can add the copied link, pause, resume, open the window and quit.
 
 use crate::words::Words;
 use std::sync::Arc;
@@ -10,7 +10,7 @@ use ytdlp_core::types::{Job, Settings, State};
 
 const ID: &str = "tray";
 
-/// "3 downloads · 42 %", and "42 %" beside the icon.
+/// The text of the menu, like "3 downloads · 42%", and the one beside the icon, like "42%".
 fn describe(jobs: &[Job], say: &Words) -> (String, Option<String>) {
     let left = jobs.iter().filter(|job| matches!(job.state, State::Running | State::Waiting)).count();
     let running: Vec<&Job> = jobs.iter().filter(|job| job.state == State::Running).collect();
@@ -42,7 +42,7 @@ fn menu(app: &AppHandle, say: &Words, status: &str) -> tauri::Result<Menu<Wry>> 
         .build()
 }
 
-/// Puts the icon there or takes it away, as the settings say. A new language needs a new icon.
+/// Shows or hides the icon, depending on the settings. After a language change it creates the icon again.
 pub fn dress(app: &AppHandle, settings: &Settings, say: &Words, anew: bool) {
     if !settings.menu_bar || anew {
         app.remove_tray_by_id(ID);
@@ -58,7 +58,7 @@ pub fn dress(app: &AppHandle, settings: &Settings, say: &Words, anew: bool) {
     }
 }
 
-/// Keeps the icon up to date. It only touches it when the text changes, because each change draws the menu again.
+/// Updates the icon, but only if the text changed, because each update rebuilds the menu.
 pub fn tell(app: &AppHandle, jobs: &[Job], last: &std::sync::Mutex<String>) {
     let say = crate::words(app);
     let (status, beside) = describe(jobs, say);
@@ -81,7 +81,7 @@ fn press(app: &AppHandle, id: &str) {
             crate::show(app);
             let _ = app.emit("paste", ());
         }
-        // The menu of the app already takes care of "quit".
+        // The app's menu already handles "quit".
         _ => {}
     }
 }

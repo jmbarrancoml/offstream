@@ -1,4 +1,4 @@
-//! The window around `ytdlp-core`. Everything that knows about downloads lives there.
+//! The app's window, menus and menu bar icon. The downloads are in `ytdlp-core`.
 
 mod commands;
 mod finder;
@@ -16,10 +16,10 @@ use ytdlp_core::door::{Door, Guest};
 use ytdlp_core::types::{Engine, Follow, Item, Job, Remote, Settings};
 use ytdlp_core::{Core, Listener, links};
 
-/// Passes to the window what happens in the core.
+/// Sends the core's changes to the window.
 struct Window {
     app: AppHandle,
-    /// What the icon of the menu bar says now.
+    /// The text that the menu bar icon shows now.
     tray: Mutex<String>,
 }
 
@@ -42,7 +42,7 @@ impl Listener for Window {
         let _ = self.app.emit("follows", follows);
     }
     fn finished(&self, job: Job) {
-        // You don't need to be told what you are looking at.
+        // There's no notification while you're using the window.
         if self.app.get_webview_window("main").is_some_and(|window| window.is_focused().unwrap_or(false)) {
             return;
         }
@@ -64,7 +64,7 @@ fn quit(app: &AppHandle) {
     if !app.state::<Arc<Core>>().is_busy() {
         return app.exit(0);
     }
-    // Without a window to hang from, macOS shows the question as a loose notice behind everything else.
+    // macOS puts a dialog without a parent window behind the other windows.
     show(app);
     let Some(window) = app.get_webview_window("main") else { return app.exit(0) };
     let (handle, say) = (app.clone(), words(app));
@@ -80,7 +80,7 @@ fn quit(app: &AppHandle) {
         });
 }
 
-/// Gives the app the look of the settings: its language, the theme of the frame and the questions, the icon of the menu bar and the Dock.
+/// Applies the settings that aren't in the page: the menus' language, the theme, the menu bar, the Dock, opening at login and the server.
 fn dress(app: &AppHandle, settings: &Settings) {
     let say = words::of(&settings.language);
     let before = app.state::<Speaking>().0.lock().unwrap_or_else(|broken| broken.into_inner()).replace(say);
@@ -94,7 +94,7 @@ fn dress(app: &AppHandle, settings: &Settings) {
         _ => None,
     });
     tray::dress(app, settings, say, anew);
-    // Without the icon of the menu bar, an app out of the Dock would have no way back.
+    // Without the menu bar icon the app stays in the Dock, or you couldn't open its window again.
     #[cfg(target_os = "macos")]
     let _ = app.set_dock_visibility(settings.dock || !settings.menu_bar);
     let login = app.autolaunch();
@@ -104,18 +104,18 @@ fn dress(app: &AppHandle, settings: &Settings) {
     tend_door(app, &settings.remote);
 }
 
-/// The door for the phone and the browser, with the settings it opened with.
+/// The server for phones and browsers (`door.rs`), with the settings it opened with.
 #[derive(Default)]
 struct Doorway(Mutex<Option<(Remote, Result<Door, String>)>>);
 
-/// Opens the door, closes it, or changes its lock.
+/// Opens or closes the server, or opens it again if its settings changed.
 fn tend_door(app: &AppHandle, remote: &Remote) {
     let doorway = app.state::<Doorway>();
     let mut door = doorway.0.lock().unwrap_or_else(|broken| broken.into_inner());
     if door.as_ref().is_some_and(|(had, _)| had == remote) {
         return;
     }
-    // The old one goes first, to leave the port free.
+    // The old one closes first, to free the port.
     *door = None;
     if remote.on {
         let guest = Guest { key: remote.key.clone(), core: app.state::<Arc<Core>>().inner().clone() };
@@ -125,7 +125,7 @@ fn tend_door(app: &AppHandle, remote: &Remote) {
     }
 }
 
-/// Takes the link out of "offstream://add?url=…". Whoever sends it can say which link and nothing else.
+/// Takes the link out of "offstream://add?url=…". It ignores anything else in the address.
 fn added(url: &tauri::Url) -> Option<String> {
     let link = url.query_pairs().find(|(name, _)| name == "url")?.1.into_owned();
     links::is_web(&link).then_some(link)
@@ -140,7 +140,7 @@ fn add(app: &AppHandle, urls: &[tauri::Url]) {
     }
 }
 
-/// Links from outside that the window hasn't taken yet. The first one can arrive before the window is ready.
+/// Links from other apps that the window hasn't taken yet. One can arrive before the window is ready.
 #[derive(Default)]
 struct Waiting(Mutex<Vec<String>>);
 
@@ -151,7 +151,7 @@ fn show(app: &AppHandle) {
     }
 }
 
-/// Lets Tab reach the buttons. On a Mac it only goes through the text fields until you change a setting of the system.
+/// Lets Tab reach the buttons. On a Mac it only reaches text fields unless you change a system setting.
 #[cfg(target_os = "macos")]
 fn tab_reaches_buttons(app: &tauri::App) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window("main") else { return Ok(()) };
@@ -166,7 +166,7 @@ pub fn context() -> tauri::Context {
     tauri::generate_context!()
 }
 
-/// Runs the app until you quit. The test of the window changes the context and gets the app when it is ready.
+/// Runs the app until you quit. The window test (`tests/window.rs`) passes its own context and gets the app when it's ready.
 pub fn run(context: tauri::Context, ready: impl FnOnce(&AppHandle)) {
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_clipboard_manager::init())
@@ -192,12 +192,12 @@ pub fn run(context: tauri::Context, ready: impl FnOnce(&AppHandle)) {
             Ok(())
         })
         .on_window_event(|window, event| match event {
-            // Closing the window leaves the downloads going, and the Dock brings it back.
+            // Closing the window hides it, so the downloads go on. You open it again from the Dock.
             WindowEvent::CloseRequested { api, .. } if window.label() == "main" => {
                 api.prevent_close();
                 let _ = window.hide();
             }
-            // While you were away you may have moved or deleted files.
+            // You may have moved or deleted files while you were in another app.
             WindowEvent::Focused(true) => {
                 let core = window.state::<Arc<Core>>().inner().clone();
                 std::thread::spawn(move || core.look_again());

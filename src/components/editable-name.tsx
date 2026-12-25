@@ -3,13 +3,13 @@ import { cn } from "@/lib/utils";
 
 type EditableNameProps = {
   value: string;
-  /** Says what the name is of, for screen readers. */
+  /** The label for screen readers. */
   label: string;
   onChange: (value: string) => void;
   className?: string;
 };
 
-/** A name that you change by pressing it. Enter saves and Escape leaves it as it was. */
+/** A name that you click to change. Enter saves it and Escape cancels. */
 export function EditableName({ value, label, onChange, className }: EditableNameProps) {
   const [draft, setDraft] = useState<string | null>(null);
 

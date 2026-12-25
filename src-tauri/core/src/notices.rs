@@ -1,10 +1,10 @@
-//! Messages to Telegram, Discord, ntfy or an address of yours when a download finishes or fails for good.
+//! Messages to Telegram, Discord, ntfy or your own address when a download finishes, or fails and won't be retried.
 
 use crate::types::*;
 use serde_json::json;
 use std::time::Duration;
 
-/// Where a message goes and what it carries: the address, the type and the body.
+/// The address, content type and body of a message.
 fn letter(notice: &Notice, text: &str, job: Option<&Job>) -> (String, &'static str, String) {
     const JSON: &str = "application/json";
     match notice.kind {
@@ -18,7 +18,7 @@ fn letter(notice: &Notice, text: &str, job: Option<&Job>) -> (String, &'static s
     }
 }
 
-/// Sends one message. The error doesn't carry the address, because it can have a key in it.
+/// Sends one message. The error leaves out the address, which can contain a key.
 pub fn send(notice: &Notice, text: &str, job: Option<&Job>) -> Result<(), String> {
     let (to, kind, body) = letter(notice, text, job);
     if !crate::links::is_web(&to) {
@@ -32,7 +32,7 @@ pub fn send(notice: &Notice, text: &str, job: Option<&Job>) -> Result<(), String
     }
 }
 
-/// Whether one of a list has to stay quiet, because more of the same list are on their way.
+/// Whether to hold back the message, because other videos of the same list haven't finished yet.
 pub fn waits(notice: &Notice, job: &Job, jobs: &[Job]) -> bool {
     let Some(list) = job.list.as_ref().filter(|_| notice.grouped) else { return false };
     jobs.iter().any(|one| one.id != job.id && matches!(one.state, State::Waiting | State::Running) && one.list.as_ref().is_some_and(|other| other.title == list.title))

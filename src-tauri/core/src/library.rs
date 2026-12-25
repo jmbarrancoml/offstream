@@ -12,7 +12,7 @@ const VIDEOS: [&str; 6] = ["mp4", "mkv", "webm", "mov", "m4v", "avi"];
 const SOUNDS: [&str; 7] = ["mp3", "m4a", "opus", "flac", "wav", "ogg", "aac"];
 
 impl Core {
-    /// The files you downloaded, with a mark on the ones that somebody moved or deleted.
+    /// The files you downloaded, with a mark on the ones that aren't in their place any more.
     pub fn library(&self) -> Vec<Item> {
         let mut items = self.store.library().unwrap_or_default();
         items.iter_mut().for_each(|item| item.missing = !Path::new(&item.path).exists());
@@ -48,7 +48,7 @@ impl Core {
         }
         self.store.remove_item(id).map_err(|error| error.to_string())?;
         self.tell_library();
-        // The list of finished downloads would show a file that is gone.
+        // Otherwise the finished downloads would still show the deleted file.
         self.remove(id);
         Ok(())
     }
@@ -83,7 +83,7 @@ impl Core {
         Ok(())
     }
 
-    /// Leaves an item out of the cleaning of its channel, or puts it back.
+    /// Protects an item from its channel's cleanup, or stops protecting it.
     pub fn protect(&self, id: &str, on: bool) {
         if let Some(item) = self.item(id) {
             let _ = self.store.save_item(&Item { protected: on, ..item });
@@ -91,7 +91,7 @@ impl Core {
         }
     }
 
-    /// Puts in the library the videos and sounds of a folder, and says how many are new.
+    /// Adds the video and audio files of a folder to the library, and returns how many are new.
     pub fn bring(&self, folder: &Path) -> usize {
         let had: Vec<String> = self.library().into_iter().flat_map(|item| item.files).collect();
         let mut found = vec![];
@@ -129,7 +129,7 @@ impl Core {
         });
     }
 
-    /// What people say in a video, from the subtitles beside it, to read it next to the player.
+    /// The transcript that the window shows next to the player. It comes from the subtitle file beside the video.
     pub fn transcript(&self, id: &str) -> Vec<Line> {
         let Some(item) = self.item(id) else { return vec![] };
         let text = item.files.iter().find(|file| file.ends_with(".srt")).and_then(|file| fs::read_to_string(file).ok());
@@ -137,7 +137,7 @@ impl Core {
     }
 }
 
-/// The videos and sounds of a folder and of the ones inside it. Five levels are enough for "channel / year / list".
+/// The video and audio files of a folder and its subfolders. Five levels are enough for "channel / year / list".
 fn gather(folder: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     for path in fs::read_dir(folder).into_iter().flatten().flatten().map(|entry| entry.path()) {
         if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')) {
@@ -160,7 +160,7 @@ fn kind(path: &Path) -> Option<Kind> {
     }
 }
 
-/// yt-dlp ends its names with the mark of the video: "Title [dQw4w9WgXcQ]". The one of YouTube has eleven characters.
+/// yt-dlp ends its file names with the video's id, like "Title [dQw4w9WgXcQ]". YouTube's ids have eleven characters.
 fn youtube_mark(stem: &str) -> Option<(&str, &str)> {
     let (title, mark) = stem.strip_suffix(']')?.rsplit_once('[')?;
     let fits = mark.len() == 11 && mark.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"-_".contains(&byte));

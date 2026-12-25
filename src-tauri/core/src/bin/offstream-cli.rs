@@ -111,7 +111,7 @@ fn main() -> ExitCode {
     }
 }
 
-/// Closes well when the terminal, or Docker, asks it to end. Otherwise the core would take it for a crash.
+/// Closes the queue when the terminal or Docker stops the program. Otherwise the core would count it as a crash.
 fn close_well(cores: Vec<Arc<Core>>) -> Result<(), String> {
     ctrlc::set_handler(move || {
         cores.iter().for_each(|core| core.close());
@@ -122,7 +122,7 @@ fn close_well(cores: Vec<Arc<Core>>) -> Result<(), String> {
 
 // ---- Downloads from the terminal
 
-/// Writes how the download goes, in one line that changes.
+/// Shows the progress on one line that it rewrites.
 struct Line(Mutex<String>);
 
 impl Listener for Line {
@@ -213,7 +213,7 @@ fn users_folder(asked: &Asked) -> PathBuf {
     asked.data.clone().unwrap_or_else(|| app_folder().join("server")).join("users")
 }
 
-/// Makes the place of a user with a key, if they don't have one, and gives their settings.
+/// Creates a user's folder and key if they don't exist yet, and returns the user's settings.
 fn settle(folder: &Path, change: impl FnOnce(&mut Settings)) -> Result<Settings, String> {
     std::fs::create_dir_all(folder).map_err(|error| error.to_string())?;
     let store = Store::open(&folder.join("app.db")).map_err(|error| error.to_string())?;
@@ -258,10 +258,10 @@ fn serve(asked: Asked) -> Result<(), String> {
             settings.cookies_file = asked.cookies.as_deref().map(text);
             settings.remote = Remote { on: true, network: true, port, key: std::mem::take(&mut settings.remote.key) };
         })?;
-        // Nobody looks at a server, so what happens in it only goes to who asks through the door.
+        // A server has no window to tell about changes. The phones and browsers ask for them over HTTP.
         let core = Core::open_with(folder, engine.clone(), Nobody)?;
         println!("{name}: {}", door::address(&settings.remote));
-        // They share yt-dlp. The first one brings it, and the rest find it there.
+        // All the users share yt-dlp. The first one downloads it.
         while matches!(core.engine().state, EngineState::Checking | EngineState::Installing) {
             std::thread::sleep(Duration::from_millis(200));
         }

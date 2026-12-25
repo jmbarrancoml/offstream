@@ -1,6 +1,6 @@
 import type { Strip } from "@/core/types";
 
-/** The style that shows the frame of one second of the video, at the height you ask for. */
+/** The style that shows the frame at one second of the video, with a height in pixels. */
 export function frameAt(strip: Strip, duration: number, seconds: number, height: number): React.CSSProperties {
   const wide = (height * strip.width) / strip.height;
   const perSheet = strip.columns * strip.rows;
@@ -8,7 +8,7 @@ export function frameAt(strip: Strip, duration: number, seconds: number, height:
   const frame = Math.min(total - 1, Math.max(0, Math.floor(seconds / strip.every)));
   const sheet = Math.min(strip.sheets.length - 1, Math.floor(frame / perSheet));
   const place = frame - sheet * perSheet;
-  // The last sheet is cut to the frames it has.
+  // The last sheet can have fewer frames.
   const inSheet = Math.min(perSheet, total - sheet * perSheet);
   return {
     backgroundImage: `url("${strip.sheets[sheet]}")`,

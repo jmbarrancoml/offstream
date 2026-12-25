@@ -5,8 +5,8 @@ import { bunny, usual } from "../dev/fixture";
 import { asked, asks, copied, ownClipboard, touched, walk, type Step } from "./asked";
 import { paste } from "./scenes";
 
-// Each word of the sentence and each option on the right, one by one, with the only thing that it changes.
-// The last test fails when a choice of the core has no control here.
+// Changes each word of the sentence and each option on the right, and checks that only that one changes.
+// The last test fails if a field of the core's choice has no control here.
 
 type Act = Step<Choice>["act"];
 type Steps = Step<Choice>[];
@@ -28,10 +28,10 @@ async function open(page: Page, link: string) {
 
 const step = (does: string, act: Act, gives: Partial<Choice>): Steps[number] => ({ does, act, gives });
 
-/** Presses a word of the sentence and one of its answers, by how it starts. */
+/** Clicks a word of the sentence and then the option that starts with a text. */
 const word = (now: string, answer: string, gives: Partial<Choice>) => step(`${now} → ${answer}`, (page) => turn(page, now, answer), gives);
 
-/** An answer can have its size or its kind after the name. */
+/** An option can have its size or its type after the name. */
 const starting = (text: string) => new RegExp(`^${text.replace(/[()]/g, "\\$&")}`);
 
 async function turn(page: Page, now: string, answer: string) {
@@ -39,7 +39,7 @@ async function turn(page: Page, now: string, answer: string) {
   await page.locator("[popover]:popover-open").locator("[role^=menuitem]").filter({ hasText: starting(answer) }).first().click();
 }
 
-/** Opens a word and looks at which of its answers have the mark. */
+/** Opens the menu of a word and checks which options are selected. */
 async function marks(page: Page, now: string, ...answers: string[]) {
   await card(page).getByRole("button", { name: now, exact: true }).click();
   await expect(page.locator("[popover]:popover-open [aria-checked=true]"), now).toHaveText(answers.map(starting));
@@ -57,7 +57,7 @@ const write = (name: string, text: string, gives: Partial<Choice>) =>
     await field.press("Enter");
   }, gives);
 
-/** The same, and then clicks elsewhere instead of pressing Enter. */
+/** The same, but it clicks outside instead of pressing Enter. */
 const leave = (name: string, text: string, gives: Partial<Choice>) =>
   step(`write “${text}” in ${name} and leave`, async (page) => {
     const field = panel(page).getByRole("textbox", { name, exact: true }).first();
@@ -65,7 +65,7 @@ const leave = (name: string, text: string, gives: Partial<Choice>) =>
     await field.blur();
   }, gives);
 
-/** All the answers of a question, and at the end the first one, which is there from the start. */
+/** Chooses each option of a control. It ends with the first one, which was the default. */
 function each(key: keyof Choice, group: string, answers: Record<string, string>): Steps {
   const [first, ...rest] = Object.entries(answers);
   return [...rest, first].map(([value, label]) => step(`${group}: ${label}`, pick(group, label), { [key]: value }));
@@ -76,7 +76,7 @@ const sentence: Steps = [
   ...(["mp3", "m4a", "opus", "flac", "wav", "original"] satisfies SoundFormat[]).map((format, i, all) => word(en.soundFormat.name[all.at(i - 1)!], en.soundFormat.item[format], { soundFormat: format })),
   word(en.take.sound, en.take.bothItem, { take: "both" }),
   word(en.take.both, en.take.extrasItem, { take: "extras", extras: ["description", "cover"] }),
-  // The two that came with it go away with it.
+  // Going back to the video removes the two extras that it had added.
   word(en.take.extras, en.take.videoItem, { take: "video", extras: [] }),
   word("1080p60", "720p60", { height: 720 }),
   word("720p60", "1080p60", { height: 1080 }),
@@ -239,7 +239,7 @@ for (const [name, steps] of Object.entries(tabs))
   });
 
 test("no choice of the core is left without a control", () => {
-  // The menu of the field turns the private mode on for all the links, and the core writes it in each choice.
+  // Private mode is in the menu of the field and applies to all the links. The core adds it to each choice.
   const elsewhere = ["private"];
   expect([...touched(sentence, live, ofList, strip, ...Object.values(tabs)), ...elsewhere].sort()).toEqual(Object.keys(start).sort());
 });
@@ -256,7 +256,7 @@ test("the longest answers of the sentence open their options", async ({ page }) 
     await turn(page, now, answer);
     await expect(panel(page).getByRole("group", { name: say.title }).getByRole("radio", { name: tab })).toBeChecked();
   }
-  // The keyboard is on the word, out of the options. Escape closes the menu first, and then the options.
+  // The focus is on the word, outside the options. Escape closes the menu first and then the options.
   await card(page).getByRole("button", { name: en.chapters.one, exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(panel(page)).toBeVisible();
@@ -278,13 +278,13 @@ test("the handle of the strip follows the pointer", async ({ page }) => {
   await expect(card(page).getByRole("button", { name: "7:24 to 14:48" })).toBeVisible();
   const now = (await handle.boundingBox())!;
   const middle = now.y + now.height / 2;
-  // Without the button down, moving over it changes nothing.
+  // Moving the pointer over it without pressing doesn't change anything.
   await page.mouse.move(now.x + 2, middle);
   await page.mouse.move(now.x + 9, middle);
   await page.mouse.move(all.x + all.width / 4, middle, { steps: 5 });
   await expect(handle).toHaveAttribute("aria-valuenow", "444");
   await expect(card(page).getByRole("button", { name: "7:24 to 14:48" })).toBeVisible();
-  // The strip says the minute that is under the pointer, while it is there.
+  // The strip shows the time under the pointer.
   const minute = handle.locator("xpath=../..").getByText(/^3:4\d$/);
   await expect(minute).toBeVisible();
   await page.mouse.move(0, 0);
@@ -328,7 +328,7 @@ test("a word of a video marks only the answer that is on", async ({ page }) => {
   await turn(page, chapters.one, chapters.splitItem(4));
   await marks(page, chapters.split(4), chapters.splitItem(4));
 
-  // What only the options can choose leaves the mark on the line that opens them.
+  // If you choose something that's only in the options, the menu selects the item that opens them.
   await card(page).getByRole("button", { name: en.draft.options }).click();
   await pick(say.title, say.tabs.sound)(page);
   await panel(page).getByRole("checkbox", { name: "English, original" }).click();
@@ -444,7 +444,7 @@ test("the page and the command of a link", async ({ page }) => {
   await asks(page, () => panel(page).getByRole("button", { name: say.source }).click(), ["openLink", sintel]);
   await panel(page).getByRole("button", { name: say.copyCommand }).click();
   await expect(panel(page).getByRole("button", { name: say.copied }).locator("svg")).toHaveClass(/lucide-check/);
-  // It has to work in a terminal, so what has spaces or signs goes between quotes.
+  // It has to work in a terminal, so arguments with spaces or symbols have quotes.
   expect(await copied(page)).toBe(`yt-dlp -f 299+140 -o 'Sintel - Open Movie by Blender Foundation.%(ext)s' -- '${sintel}'`);
   await expect(panel(page).getByRole("button", { name: say.copyCommand })).toBeVisible();
 });
@@ -468,7 +468,7 @@ test("which videos of a list", async ({ page }) => {
   await page.goto("/?still");
   await page.locator("nav").waitFor();
   const places = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
-  // Of the 16, the second is already here and nobody can see the 14th.
+  // You already have the second of the 16, and the 14th isn't public.
   const news = places(1, 16).filter((place) => place !== 2 && place !== 14);
   for (const [answer, expected] of [
     [null, news],

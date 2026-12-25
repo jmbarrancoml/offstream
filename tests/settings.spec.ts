@@ -4,8 +4,8 @@ import { en } from "@/text/en";
 import { settings } from "../dev/fixture";
 import { asked, asks, copied, ownClipboard, touched, walk, type Step } from "./asked";
 
-// Each row of the settings, with the only thing that it changes. The last tests fail when a row, or a setting
-// of the core, has no step here.
+// Changes each setting and checks that only that one changes. The last tests fail if a row or a setting of the core has
+// no step here.
 
 type Row = Step<Settings> & { row: string };
 
@@ -13,19 +13,19 @@ const say = en.settings;
 const rowOf = (page: Page, label: string) => page.locator(`[data-setting="${label}"]`);
 const step = (row: string, what: string, act: (row: Locator) => Promise<unknown>, gives: Partial<Settings>): Row => ({ row, does: `${row}: ${what}`, act: (page) => act(rowOf(page, row)), gives });
 
-/** Turns a switch around, and leaves it as it was. */
+/** Changes a switch and then puts it back. */
 function flip(row: string, key: keyof Settings): Row[] {
   const on = settings[key] as boolean;
   return [!on, on].map((next) => step(row, `${next}`, (one) => one.getByRole("switch").click(), { [key]: next }));
 }
 
-/** All the answers of a list, and at the end the first one, which is there from the start. */
+/** Chooses each option of a list. It ends with the first one, which was the default. */
 function each<K extends keyof Settings>(row: string, key: K, answers: [label: string, value: Settings[K]][]): Row[] {
   const [first, ...rest] = answers;
   return [...rest, first].map(([label, value]) => step(row, label, (one) => one.getByRole("combobox").selectOption({ label }), { [key]: value }));
 }
 
-/** The same, for the ones with their answers in a row. */
+/** The same, for segmented controls. */
 const segments = <K extends keyof Settings>(row: string, key: K, answers: [label: string, value: Settings[K]][]): Row[] =>
   [...answers.slice(1), answers[0]].map(([label, value]) => step(row, label, (one) => one.getByText(label, { exact: true }).click(), { [key]: value }));
 
@@ -67,7 +67,7 @@ const rows: Row[] = [
     "add a piece",
     async (row) => {
       await row.getByRole("button", { name: en.details.pieces.id }).click();
-      // You can go on writing after it.
+      // The focus stays in the field, so you can keep typing.
       await expect(row.getByRole("textbox")).toBeFocused();
     },
     { template: "{title} - {id}" },
@@ -143,7 +143,7 @@ const rows: Row[] = [
   ...place(say.backup, "backup", "/Users/me/Movies"),
 ];
 
-/** The rows with a button that does something and changes no setting. */
+/** The rows with a button that doesn't change a setting. */
 const actions: [row: string, button: string, call: string][] = [
   [say.version, say.update, "updateEngine"],
   [say.version, say.back("2026.11.23"), "previousEngine"],
@@ -159,7 +159,7 @@ async function open(page: Page, query = "?scene=empty") {
   await rowOf(page, say.folder).waitFor();
 }
 
-// In three parts, so they run at the same time. Each one starts with the settings of the start.
+// It's in three parts so they can run at the same time. Each one starts with the default settings.
 const cuts = [0, rows.findIndex(({ row }) => row === say.hours), rows.findIndex(({ row }) => row === say.browser), rows.findIndex(({ row }) => row === say.channel), rows.length];
 for (const [i, from] of cuts.slice(0, -1).entries())
   test(`each setting changes only what it says, from “${rows[from].row}”`, async ({ page }) => {
@@ -176,7 +176,7 @@ test("the buttons that aren't a setting", async ({ page }) => {
 test("no row is left without a step", async ({ page }) => {
   await open(page);
   const shown = await page.locator("[data-setting]").evaluateAll((all) => all.map((one) => (one as HTMLElement).dataset.setting!));
-  // This one only tells whether gallery-dl is there.
+  // This row only shows whether you have gallery-dl.
   const known = new Set([...rows.map(({ row }) => row), ...actions.map(([row]) => row), say.gallery]);
   expect(shown.filter((label) => !known.has(label))).toEqual([]);
 });
@@ -213,7 +213,7 @@ test("the look changes at once", async ({ page }) => {
 test("an account keeps its password out of the settings", async ({ page }) => {
   await open(page);
   const row = rowOf(page, say.accounts);
-  // Without the password there is nothing to add.
+  // You can't add an account without a password.
   await row.getByLabel(say.accountSite).fill("vimeo.com");
   await row.getByLabel(say.accountUser).fill("jo");
   await row.getByRole("button", { name: say.accountAdd }).click();
@@ -233,11 +233,11 @@ test("a notice can be tried", async ({ page }) => {
   await expect(message).toBeVisible();
   await message.getByRole("button", { name: en.player.close }).click();
   await expect(message).toBeHidden();
-  // Telegram needs to know the chat.
+  // Telegram needs a chat.
   const row = rowOf(page, say.noticeAdd);
   await expect(row.getByLabel(say.noticeTo.ntfy)).toHaveAttribute("type", "text");
   await row.getByRole("combobox").selectOption("telegram");
-  // Whoever has the token of a bot can write as it.
+  // The field hides the token, because anyone who has it can send messages as the bot.
   await expect(row.getByLabel(say.noticeTo.telegram)).toHaveAttribute("type", "password");
   await row.getByLabel(say.noticeTo.telegram).fill("123:abc");
   await row.getByRole("button", { name: say.accountAdd }).click();
@@ -254,7 +254,7 @@ test("the address for the phone", async ({ page }) => {
   await expect(row).toContainText("http://192.168.1.20:8765/#key=a1b2c3");
   await row.getByRole("button", { name: say.remoteCopy }).click();
   await expect.poll(() => copied(page)).toBe("http://192.168.1.20:8765/#key=a1b2c3");
-  // The ports below 1024 are of the system, and above 65535 there are none.
+  // Ports below 1024 are for the system, and the last one is 65535.
   const { length } = await asked(page, "save");
   for (const port of ["80", "70000", "x"]) await write(say.remote, port, {}).act(page);
   expect((await asked(page, "save")).length).toBe(length);

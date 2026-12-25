@@ -1,8 +1,8 @@
-// Checks the whole app. It runs at the same time what doesn't wait for anything, and shows the output of what fails.
+// Checks the whole app. Steps that don't depend on each other run at the same time, and you see the output of the ones that fail.
 //
 //   pnpm check          everything that works without the network
-//   pnpm check --quick  what takes seconds: types, warnings and the tests that open no browser
-//   pnpm check --all    also real videos through the real yt-dlp and ffmpeg, and downloads from the network
+//   pnpm check --quick  only the types, the warnings and the tests that don't open a browser or a window
+//   pnpm check --all    also makes videos with the real yt-dlp and ffmpeg, and downloads from the network
 
 import { spawn } from "node:child_process";
 import { join } from "node:path";
@@ -21,8 +21,8 @@ const cargo = (rest) => `cargo ${rest}`;
 const core = "src-tauri/core";
 
 /**
- * What to run, in which folder, and what has to end well before. `when` leaves it out of the shorter checks.
- * The ones of cargo wait for each other by themselves, because they share a folder.
+ * The command of each step, its folder (`in`) and the steps that have to pass first (`after`). It's skipped when `when` is false.
+ * The cargo steps wait for each other because they share a build folder.
  */
 const steps = {
   types: { run: "pnpm exec tsc --noEmit && pnpm exec tsc --noEmit -p tests" },
@@ -67,6 +67,6 @@ function run(name) {
 
 const wanted = Object.keys(steps).filter((name) => steps[name].when ?? true);
 const failed = (await Promise.all(wanted.map(async (name) => ((await run(name)) ? null : name)))).filter(Boolean);
-console.log(failed.length ? styleText("red", `\nFailed: ${failed.join(", ")}`) : `\nEverything works. It took ${seconds(start)}.`);
-// `process.exit` would cut what is still on its way to a pipe, and with it the reason of the failure.
+console.log(failed.length ? styleText("red", `\nFailed: ${failed.join(", ")}`) : `\nAll checks passed in ${seconds(start)}.`);
+// `process.exit` could cut off output that is still going to a pipe, including why a step failed.
 process.exitCode = failed.length ? 1 : 0;

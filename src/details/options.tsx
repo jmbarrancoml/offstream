@@ -30,17 +30,17 @@ export function optionsOf<T extends string>(names: Record<T, string>, hints?: Re
   return (Object.keys(names) as T[]).map((value) => ({ value, label: names[value], hint: hints?.[value] }));
 }
 
-/** The rest of the options of a link, on the right. */
+/** The panel on the right, with the options that aren't in the sentence. */
 export function Options() {
   const open = useApp((state) => state.open);
   const draft = useApp((state) => state.drafts.find((one) => one.id === state.open?.id));
   const here = open !== null;
 
-  // The keyboard is still on the button that opened them, or in the field.
+  // The focus can be outside the panel, so Escape is handled for the whole window.
   useEffect(() => {
     if (!here) return;
     const close = (event: KeyboardEvent) => {
-      // Escape closes first what is on top.
+      // If a menu or a dialog is open, Escape closes that first.
       if (event.key === "Escape" && !document.querySelector("[popover=auto]:popover-open, dialog[open]")) closeOptions();
     };
     window.addEventListener("keydown", close);
@@ -94,7 +94,7 @@ function RowOf<T extends string>({ label, names, value, onChange, only = () => t
   );
 }
 
-/** Puts a value in a list, or takes it out. */
+/** Adds a value to a list, or removes it. */
 const toggled = <T,>(list: T[], value: T, on: boolean) => (on ? [...list, value] : list.filter((one) => one !== value));
 
 const codecs: Record<Picture["codec"], string> = { h264: "H.264", h265: "H.265", av1: "AV1", vp9: "VP9", other: "" };
@@ -155,7 +155,7 @@ function SoundPart({ probe, choice, list, change }: PartProps) {
                   disabled={chosen.length === 1 && chosen[0] === language}
                   onChange={(event) => {
                     const next = toggled(chosen, language, event.target.checked);
-                    // The original alone is what an empty list means.
+                    // An empty list means only the original.
                     change({ languages: next.length === 1 && languages[0].language === next[0] ? [] : (next as string[]) });
                   }}
                 />
@@ -197,9 +197,9 @@ function SoundPart({ probe, choice, list, change }: PartProps) {
 function TagsSection({ probe, choice, list, change }: Omit<PartProps, "plan">) {
   const [busy, setBusy] = useState(false);
   const { tags } = choice;
-  // What the file says when you write nothing.
+  // The tags that the file gets if you leave them empty.
   const own: Partial<Tags> = list ? {} : { title: probe.title, artist: probe.author ?? "", year: probe.published?.slice(0, 4) ?? "" };
-  // The videos of a list have a title each.
+  // In a list, each video keeps its own title.
   const keys = (Object.keys(t.details.tag) as (keyof Tags)[]).filter((key) => !list || key !== "title");
 
   async function find() {
@@ -237,7 +237,7 @@ function TextPart({ probe, choice, list, change }: PartProps) {
   const chosen = choice.subtitles?.languages ?? [];
   const place = choice.subtitles?.place ?? "inside";
   const found = search(mineFirst(probe.subtitles), query, ({ language, name }) => `${languageName(language)} ${name} ${language}`);
-  // The transcript and the lyrics come from the subtitles, and nobody knows if the videos of a list have them.
+  // The transcript and the lyrics need subtitles. A list always offers them, because the app hasn't read its videos yet.
   const texts = probe.subtitles.length > 0 || list !== null;
   const extras = (Object.keys(t.details.extraItem) as Extra[]).filter((extra) => texts || (extra !== "transcript" && extra !== "lyrics"));
 
@@ -344,7 +344,7 @@ function ClipsSection({ probe: { strip }, duration, choice, change }: Pick<PartP
   const set = (at: number, clip: Clip | null) => change({ clips: clip ? clips.with(at, clip) : clips.filter((_, i) => i !== at) });
 
   function add() {
-    // The next part starts where the last one ends.
+    // A new clip starts where the last one ends.
     const last = clips.at(-1)?.to ?? 0;
     const from = last < duration - 1 ? last : 0;
     change({ split: false, clips: [...clips, { from, to: Math.min(duration, from + Math.max(1, Math.min(30, duration / 4))) }] });
@@ -479,12 +479,12 @@ function FilePart({ probe, choice, plan, list, change }: PartProps) {
   );
 }
 
-/** Quotes an argument, so the copied command works when someone pastes it in a terminal. */
+/** Quotes an argument, so the copied command works in a terminal. */
 function quote(argument: string): string {
   return /^[\w@%+=:,./-]+$/.test(argument) ? argument : `'${argument.replaceAll("'", `'\\''`)}'`;
 }
 
-/** Splits what someone writes the way a terminal does: `--a "b c"` gives two. */
+/** Splits a text into arguments like a terminal: `--a "b c"` has two. */
 function split(line: string): string[] {
   return (line.match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g) ?? []).map((part) => part.replace(/"([^"]*)"|'([^']*)'/g, (_, double, single) => double ?? single ?? ""));
 }

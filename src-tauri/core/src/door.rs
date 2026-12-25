@@ -1,5 +1,5 @@
-//! The door for phones, browsers and other programs: the same window over HTTP, the files, and a feed for podcast apps.
-//! Everything but the empty page needs a key.
+//! The HTTP server for phones, browsers and other programs, which the code calls "the door". It serves the app's page,
+//! the files and a feed for podcast apps. Everything except the empty page needs a key.
 
 use crate::api::{self, From};
 use crate::types::*;
@@ -15,10 +15,10 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-/// A question longer than this isn't one of ours.
+/// The longest request that the door reads. The app's own are shorter.
 const LONGEST: u64 = 20_000_000;
 
-/// The page and its parts. Tauri keeps them in the app, and the server in a folder.
+/// Reads the files of the page. They are inside the app with Tauri, and in a folder on a server.
 pub type Pages = Arc<dyn Fn(&str) -> Option<Vec<u8>> + Send + Sync>;
 
 /// Someone with a key, and the core that the key opens.
@@ -28,7 +28,7 @@ pub struct Guest {
     pub core: Arc<Core>,
 }
 
-/// What a key opens. The one for files goes in the addresses of players and podcast apps, and it can't give orders.
+/// What a key gives access to. The one for files goes in the addresses that players and podcast apps use, and can't change anything.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Access {
     All,
@@ -49,7 +49,7 @@ impl Drop for Door {
     }
 }
 
-/// Takes the port. The door that was open there a moment ago can need some time to close.
+/// Takes the port, with some retries because the previous door may still be closing.
 fn listen(host: Ipv4Addr, port: u16) -> Result<Server, String> {
     let mut tries = 0;
     loop {
@@ -63,7 +63,7 @@ fn listen(host: Ipv4Addr, port: u16) -> Result<Server, String> {
 }
 
 impl Door {
-    /// Opens the door until the value goes away.
+    /// Opens the door. It closes when the value is dropped.
     pub fn open(port: u16, network: bool, guests: Vec<Guest>, pages: Pages) -> Result<Self, String> {
         let host = if network { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST };
         let server = Arc::new(listen(host, port)?);
@@ -98,7 +98,7 @@ pub fn feed_address(remote: &Remote, id: &str) -> String {
     format!("{}/feed/{id}.xml?key={}", origin(remote), files_key(&remote.key))
 }
 
-/// The address of this computer in its network. It asks the system which way it would go out, and sends nothing.
+/// This computer's address on its network. It asks the system which interface it would use, and sends no data.
 fn own_address() -> Option<Ipv4Addr> {
     let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
     socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
@@ -112,7 +112,7 @@ pub fn new_key() -> String {
     uuid::Uuid::new_v4().simple().to_string()
 }
 
-/// The key that only opens files. Nobody can get the other one from it.
+/// The key that only opens files. It's a hash of the main key, which can't be worked out from it.
 pub fn files_key(key: &str) -> String {
     digest(&format!("files:{key}"))[..32].into()
 }
@@ -170,7 +170,7 @@ fn answer(mut request: Request, guests: &[Guest], pages: &Pages) {
     let (area, rest) = path.trim_start_matches('/').split_once('/').unwrap_or((path.trim_start_matches('/'), ""));
 
     let answer = match (request.method().clone(), area) {
-        // Orders need the key in a header. Another page can't add one, so it can't give orders in your name.
+        // These calls need the key in a header, which a page from another site can't add.
         (Method::Post, "api" | "add") => match known {
             None => said(401, "That key isn't valid"),
             Some(guest) => match body(&mut request) {
@@ -190,7 +190,7 @@ fn answer(mut request: Request, guests: &[Guest], pages: &Pages) {
         (Method::Get | Method::Head, "file" | "cover" | "feed") => match find("key").and_then(|key| who(guests, key)) {
             None => said(401, "That key isn't valid"),
             Some((guest, _)) => {
-                // Some players want to see an ending in the address.
+                // Some players need a file extension in the address.
                 let id = rest.split('.').next().unwrap_or_default();
                 match area {
                     "feed" => feed::write(&guest.core, id, &format!("http://{host}"), &files_key(&guest.key)).map_or_else(|| said(404, "Nothing here"), |xml| bytes(200, "application/rss+xml; charset=utf-8", xml.into_bytes())),
@@ -204,7 +204,7 @@ fn answer(mut request: Request, guests: &[Guest], pages: &Pages) {
     let _ = request.respond(answer);
 }
 
-/// Reads what came with a question.
+/// Reads the body of a request.
 fn body(request: &mut Request) -> Result<String, &'static str> {
     let mut text = String::new();
     let read = request.as_reader().take(LONGEST + 1).read_to_string(&mut text);
@@ -215,7 +215,7 @@ fn body(request: &mut Request) -> Result<String, &'static str> {
     }
 }
 
-/// Takes one link, written alone or as `{ "url": "…" }`, and nothing else that comes with it.
+/// Takes one link, on its own or as `{ "url": "…" }`. It ignores any other field.
 fn add(core: &Core, text: &str) -> Answer {
     let url = serde_json::from_str::<Value>(text).ok().and_then(|value| value.get("url").and_then(Value::as_str).map(str::to_string)).unwrap_or_else(|| text.trim().into());
     match core.add_link(&url) {
@@ -224,7 +224,7 @@ fn add(core: &Core, text: &str) -> Answer {
     }
 }
 
-/// The window. Its parts can only come from here.
+/// The app's page. The browser only loads scripts and styles from this server.
 fn page(path: &str, pages: &Pages) -> Answer {
     let path = if path == "/" { "/index.html" } else { path };
     if path.contains("..") {
@@ -257,7 +257,7 @@ fn file(path: &Path, range: Option<&str>) -> Answer {
         headers.push(header("Content-Range", &format!("bytes {from}-{to}/{size}")));
     }
     Response::new(StatusCode(if piece.is_some() { 206 } else { 200 }), headers, Box::new(file.take(length)) as Box<dyn Read + Send>, usize::try_from(length).ok(), None)
-        // Without this, tiny_http sends a long file in chunks, and players then can't jump.
+        // Without this, tiny_http sends long files in chunks and players can't seek.
         .with_chunked_threshold(usize::MAX)
 }
 
@@ -299,7 +299,7 @@ pub(crate) fn kind_of(path: &Path) -> &'static str {
     }
 }
 
-/// Undoes the "%20" of an address.
+/// Decodes the "%20" and similar codes in an address.
 fn decode(text: &str) -> String {
     let mut out = vec![];
     let mut rest = text.as_bytes();
@@ -327,7 +327,7 @@ mod tests {
 
     #[test]
     fn a_browser_knows_what_to_do_with_each_file() {
-        // Without its kind, a browser saves the page instead of showing it, and a player refuses the file.
+        // Without a content type, a browser downloads the page and a player rejects the file.
         for (kind, endings) in [
             ("text/html", &["html"][..]),
             ("video/", &["mp4", "m4v", "mov", "webm", "mkv", "MP4"]),

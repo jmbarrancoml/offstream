@@ -9,11 +9,11 @@ const leaves = (value: unknown, path = ""): Leaf[] =>
 
 const all = { en: leaves(en), es: leaves(es) };
 
-/** What a text says, also when it needs a number, a name or a list. */
+/** Turns an entry into text. Some are functions that need a number, a name or a list. */
 function said({ path, value }: Leaf): string[] {
   if (typeof value === "string") return [value];
   if (typeof value !== "function") return [];
-  // The sentences take the pieces of the app, and the tests of the screens read them.
+  // The sentences need parts of the interface, so the screen tests check them.
   if (path === "sentence" || path === "following.sentence") return [];
   const say = (part: unknown) => String((value as (...parts: unknown[]) => unknown)(part, part, part));
   try {
@@ -54,7 +54,7 @@ describe.each(["en", "es"] as const)("%s", (language) => {
 test("the app uses each text", () => {
   const files = import.meta.glob<string>(["/src/**/*.{ts,tsx}", "!/src/text/{en,es}.ts"], { query: "?raw", import: "default", eager: true });
   const code = Object.values(files).join("\n");
-  // By its name, or because the app takes the whole group, like the titles of the errors.
+  // The app can use a text by its name, or use its whole group, like the error titles.
   const used = (path: string) => {
     const parts = path.split(".");
     return new RegExp(`\\b${parts.at(-1)}\\b`).test(code) || parts.slice(0, -1).some((group) => new RegExp(`\\.${group}\\b(?!\\.)`).test(code));
@@ -63,7 +63,7 @@ test("the app uses each text", () => {
 });
 
 test("nothing is left in English in the Spanish texts", () => {
-  // Names, codes and words that are the same in the two.
+  // Names, codes and words that are the same in both languages.
   const english = new Map(all.en.map(({ path, value }) => [path, value]));
   const same = all.es.filter(({ path, value }) => typeof value === "string" && value === english.get(path) && /[a-z]{4}/i.test(value)).map(({ path, value }) => `${path}: ${value}`);
   expect(same).toMatchInlineSnapshot(`

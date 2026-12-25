@@ -1,4 +1,4 @@
-//! The program for the terminal, run as you would run it, with a home of its own and the fake yt-dlp.
+//! Runs the terminal program with its own home folder and the fake yt-dlp.
 
 mod desk;
 
@@ -15,7 +15,7 @@ use ytdlp_core::door::{Door, Guest};
 use ytdlp_core::store::Store;
 use ytdlp_core::types::*;
 
-/// A home with the settings of the app, and what you can ask from it.
+/// A home folder with the app's settings, to run commands in it.
 struct Home(PathBuf);
 
 impl Home {
@@ -61,7 +61,7 @@ fn get_downloads_and_says_where() {
     assert!(ok, "{wrong}");
     assert_eq!(names(&to).iter().filter(|name| name.ends_with(".mp4")).collect::<Vec<_>>(), ["01 - one.mp4", "02 - two.mp4", "03 - three.mp4", "film.mp4"]);
     assert!(said.lines().count() == 8 && said.lines().all(|file| Path::new(file).exists()), "{said}");
-    // Its queue isn't the one of the app, and it leaves nothing for the next time.
+    // The terminal program has its own queue and doesn't save it.
     assert!(Store::open(&home.app().join("app.db")).unwrap().jobs().unwrap().is_empty());
     let (ok, said, _) = home.run(&["get", "https://fake.test/other", "--height", "480"]);
     assert!(ok && said.lines().count() == 2, "{said}");
@@ -77,7 +77,7 @@ fn get_says_what_failed_and_ends_badly() {
     assert!(!ok && wrong.contains("That isn't a web link"), "{wrong}");
 }
 
-/// A server in Docker keeps its things in a folder of its own, and has no browser to take the session from.
+/// A server in Docker keeps its data in its own folder, and has no browser to take a session from.
 #[test]
 fn a_server_can_live_in_another_folder_with_a_file_of_cookies() {
     let home = Home::new(|_| {});
@@ -135,7 +135,7 @@ fn add_sends_the_link_to_the_open_app() {
     assert!(closed.run(&["add", "https://fake.test/film"]).2.contains("Phone and browser"));
 }
 
-/// A server that ends with its test.
+/// A server that stops when its test ends.
 struct Serving {
     child: Child,
     lines: Vec<String>,
@@ -150,7 +150,7 @@ impl Serving {
         fs::write(home.0.join("private.txt"), "mine").unwrap();
         let (port_text, pages) = (port.to_string(), pages.to_string_lossy().into_owned());
         let mut child = home.command(&["serve", "--port", &port_text, "--pages", &pages, "--to", &home.0.join("videos").to_string_lossy()]).args(more).stdout(Stdio::piped()).spawn().unwrap();
-        // It writes one line for each user, and opens the door after the last one.
+        // It prints one line for each user and starts listening after the last one.
         let lines = BufReader::new(child.stdout.take().unwrap()).lines().take(users).map(Result::unwrap).collect();
         let serving = Self { child, lines };
         desk::until("the door opens", || std::net::TcpStream::connect(("127.0.0.1", port)).ok());
@@ -199,7 +199,7 @@ fn a_server_gives_each_user_a_key_and_a_folder_and_closes_well() {
     assert_eq!(serving.child.wait().unwrap().code(), Some(130));
     std::thread::sleep(Duration::from_millis(50));
     assert_eq!(Store::open(&users.join("ana/app.db")).unwrap().read_note::<u32>("crashes"), Some(0), "it doesn't count as a crash");
-    // Whoever opens the same folder finds the download there.
+    // The download is in the library when you open the same folder again.
     let again = open_users(&users.join("ana"));
     assert_eq!(again.library().len(), 1);
     again.close();

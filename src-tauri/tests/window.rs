@@ -1,7 +1,7 @@
-//! The app itself: its real window, over the real core, with a fake yt-dlp. The window stays hidden while the test uses it.
+//! Tests the app's window and its core with a fake yt-dlp. The window stays hidden during the test.
 //!
-//! It has its own `main` because macOS only lets the first thread of a program have windows. It needs the built page and
-//! the app that you install, not the one of `pnpm tauri dev`: `cargo test --test window --features tauri/custom-protocol`.
+//! It has its own `main` because on macOS only a program's first thread can have windows. It needs the built page, and the
+//! feature that makes the app load it: `cargo test --test window --features tauri/custom-protocol`.
 
 use serde_json::{Value, json};
 use std::io::{Read, Write};
@@ -26,7 +26,7 @@ fn main() {
     }
     assert!(!tauri::is_dev(), "add --features tauri/custom-protocol, or the window looks for the page of `pnpm dev`");
     let Some(home) = env::var_os(REHEARSAL).map(|folder| PathBuf::from(folder).parent().unwrap().to_path_buf()) else {
-        // The app runs in another program, with a home of its own. There it finds its folder, Downloads and the data of its pages.
+        // The app runs in a child process with its own home folder, which holds its data and its Downloads.
         let home = env::temp_dir().join(format!("ytdlp-window-{}", std::process::id()));
         fs::create_dir_all(&home).unwrap();
         let end = Command::new(env::current_exe().unwrap()).env("HOME", &home).env("CFFIXED_USER_HOME", &home).env(REHEARSAL, home.join("rehearsal")).status();
@@ -54,7 +54,7 @@ fn main() {
     });
 }
 
-/// Leaves the settings, and a download with its cover, where the app looks for them.
+/// Saves some settings and a download with its cover where the app looks for them.
 fn seed(home: &Path, data: &Path, port: u16) {
     let cover = data.join("covers/old");
     let film = home.join("Downloads/old.png");
@@ -70,7 +70,7 @@ fn seed(home: &Path, data: &Path, port: u16) {
         own_ffmpeg: Some(FAKE.into()),
         language: "en".into(),
         text: "large".into(),
-        // It doesn't look at what you have copied, tell you anything or appear in the Dock.
+        // The app under test doesn't read your clipboard, send notifications or appear in the Dock.
         offer_clipboard: false,
         notify: false,
         dock: false,
@@ -103,16 +103,16 @@ fn seed(home: &Path, data: &Path, port: u16) {
     store.save_item(&item).unwrap();
 }
 
-/// Runs some code in the page and gives what it returns.
+/// Runs some code in the page and returns its result.
 fn look(window: &WebviewWindow, code: &str) -> Value {
     let (tell, told) = mpsc::channel();
     let code = format!("(() => {{ try {{ return {code} }} catch (error) {{ return `${{error}}` }} }})()");
     window.eval_with_callback(code, move |value| drop(tell.send(value))).unwrap();
-    // While the page loads nobody answers.
+    // There is no answer while the page loads.
     told.recv_timeout(Duration::from_secs(10)).ok().and_then(|answer| serde_json::from_str(&answer).ok()).unwrap_or(Value::Null)
 }
 
-/// Waits until some code of the page gives true.
+/// Waits until some code in the page returns true.
 fn until(window: &WebviewWindow, what: &str, code: &str) {
     let start = Instant::now();
     let mut last = Value::Null;
@@ -126,7 +126,7 @@ fn until(window: &WebviewWindow, what: &str, code: &str) {
     panic!("{what}: it says {last}, and the page says {}", look(window, "document.body.innerText"));
 }
 
-/// Asks the door for something, as a phone does.
+/// Sends a request to the server, as a phone does.
 fn visit(port: u16, request: &str) -> String {
     let mut line = TcpStream::connect(("127.0.0.1", port)).expect("the door is open");
     line.write_all(format!("{request}\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n").as_bytes()).unwrap();
@@ -138,7 +138,7 @@ fn visit(port: u16, request: &str) -> String {
 fn check(app: &AppHandle, home: &PathBuf, port: u16) {
     let start = Instant::now();
     let window = loop {
-        // It comes with the first turn of the app.
+        // The window appears after the app starts its event loop.
         match app.get_webview_window("main") {
             Some(window) => break window,
             None => assert!(start.elapsed() < Duration::from_secs(20), "the app has no window"),
@@ -153,10 +153,10 @@ fn check(app: &AppHandle, home: &PathBuf, port: u16) {
     let says = |what: &str, text: &str| until(&window, what, &format!("document.querySelector('main').innerText.includes({})", json!(text)));
 
     until(&window, "the page opens", "document.querySelectorAll('nav button').length > 2");
-    // On a computer in another language the page starts again to change it.
+    // If the computer is in another language, the page reloads to change it.
     until(&window, "the settings arrive", "document.documentElement.lang === 'en' && document.documentElement.dataset.text === 'large'");
 
-    // From the link to the file.
+    // Paste a link and download the file.
     look(
         &window,
         "(() => { const data = new DataTransfer(); data.setData('text', 'https://fake.test/film');
@@ -166,12 +166,12 @@ fn check(app: &AppHandle, home: &PathBuf, port: u16) {
     says("it finishes", "Finished");
     assert_eq!(fs::read_to_string(home.join("Downloads/film.mp4")).expect("the file is in Downloads"), "video");
 
-    // What the menu of the app sends.
+    // The event that the app's menu sends.
     app.emit("go", "library").unwrap();
     says("the menu changes the screen", "An old one");
     says("the new one is in the library", "film");
 
-    // The files that the window can show: its covers, and a download only when you play it.
+    // The window can load the covers, but a download only after you play it.
     let show = |what: &str, path: &Path, good: bool| {
         look(
             &window,
@@ -195,7 +195,7 @@ fn check(app: &AppHandle, home: &PathBuf, port: u16) {
     play(Path::new("/etc/passwd"));
     until(&window, "nothing else can", "window.played === 'no'");
 
-    // The page for the phone goes inside the app.
+    // The page for phones is built into the app.
     let page = visit(port, "GET / HTTP/1.1");
     assert!(page.starts_with("HTTP/1.1 200") && page.contains("<div id=\"root\">"), "the phone gets the page: {page}");
     let script = page.split("src=\"").nth(1).and_then(|rest| rest.split('"').next()).expect("the page has a script");
@@ -203,7 +203,7 @@ fn check(app: &AppHandle, home: &PathBuf, port: u16) {
     assert!(visit(port, "GET /api/changes HTTP/1.1").starts_with("HTTP/1.1 401"), "without the key it says nothing");
     assert!(visit(port, "GET /api/changes HTTP/1.1\r\nAuthorization: Bearer the-key").contains("An old one"), "and with it, what there is");
 
-    // A change of the settings reaches the window, and stays for the next time.
+    // A change in the settings reaches the window.
     look(
         &window,
         "(() => { const ask = (name, args) => window.__TAURI_INTERNALS__.invoke('ask', { name, args });

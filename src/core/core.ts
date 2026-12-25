@@ -2,35 +2,35 @@ import type { Choice, Engine, Follow, Found, Item, Job, Line, List, Notice, Orig
 
 export type Screen = "downloads" | "library" | "following" | "settings";
 
-/** Everything the window can ask for. The real one talks to Rust and `dev/fixture.ts` stands in for it in a browser. */
+/** The calls that the window can make. The app's version talks to Rust, and `dev/fixture.ts` is a fake one for tests and design work. */
 export type Core = {
-  /** Whether the window is on the computer that downloads. From a phone, the files and folders of that computer are out of reach. */
+  /** Whether the window is on the computer that downloads. A phone can't open that computer's files and folders. */
   local: boolean;
   /** Reads a link. It rejects with a `Trouble`. `all` reads a long list to its end. */
   read(url: string, all?: boolean): Promise<Ready>;
-  /** Looks for videos on YouTube. */
+  /** Searches YouTube. */
   search(words: string): Promise<Ready>;
   /** Turns a text with several links or songs into a list. Null when it has none. */
   readText(text: string): Promise<Ready | null>;
-  /** Asks for a file with links and reads it. Null when you close the question. */
+  /** Asks you for a file with links and reads it. Null if you cancel. */
   readFile(): Promise<Ready | null>;
   /** Asks where to save a text and saves it. */
   saveText(name: string, text: string): Promise<void>;
   plan(probe: Probe, choice: Choice): Promise<Plan>;
-  /** The choice that a recipe gives for a link. Null gives the usual one. */
+  /** The choice for a link with a recipe. Null returns the default one. */
   withRecipe(probe: Probe, id: string | null): Promise<Choice>;
-  /** Looks up a song in MusicBrainz. Null when it has nothing like it. */
+  /** Looks up a song in MusicBrainz. Null when it doesn't find it. */
   findTags(title: string, artist: string): Promise<Tags | null>;
   /** Keeps the password of one video until the app closes. */
   unlock(url: string, password: string): Promise<void>;
 
   start(probe: Probe, choice: Choice, origin?: Origin): Promise<void>;
   startList(title: string, site: string, count: number, picked: Picked[], choice: Choice, origin?: Origin): Promise<void>;
-  /** Makes a waiting download wait until a moment, in seconds since 1970. */
+  /** Sets when a waiting download starts, in seconds since 1970. */
   schedule(id: string, at: number): Promise<void>;
   pause(id: string): Promise<void>;
   resume(id: string): Promise<void>;
-  /** Tries again, with something changed when that is what failed. */
+  /** Tries again. `patch` changes the options that made it fail. */
   retry(id: string, patch?: Partial<Choice>): Promise<void>;
   remove(id: string): Promise<void>;
   /** Puts a waiting download before another one, first, or last. */
@@ -49,25 +49,25 @@ export type Core = {
   trash(id: string): Promise<void>;
   rename(id: string, name: string): Promise<void>;
   protect(id: string, on: boolean): Promise<void>;
-  /** Adds to the library the videos of a folder. Gives how many. */
+  /** Adds the videos in a folder to the library and returns how many. */
   bring(folder: string): Promise<number>;
-  /** Looks for the videos that their site doesn't have any more. */
+  /** Checks which videos are no longer online. */
   checkOriginals(): Promise<void>;
   transcript(id: string): Promise<Line[]>;
-  /** The address that the player of the window can read. */
+  /** The address of a file for the app's player. */
   play(path: string): Promise<string>;
   open(path: string): Promise<void>;
   reveal(path: string): Promise<void>;
   openLink(url: string): Promise<void>;
 
   onFollows(listen: (follows: Follow[]) => void): () => void;
-  /** Starts following a channel or a list. Gives its id. */
+  /** Starts following a channel or a list and returns its id. */
   follow(kind: List["kind"], url: string, title: string, choice: Choice): Promise<string>;
   saveFollow(follow: Follow): Promise<void>;
   unfollow(id: string): Promise<void>;
-  /** Looks for new videos now, in one or in all. */
+  /** Checks one channel for new videos, or all of them. */
   checkFollows(id?: string): Promise<void>;
-  /** Follows the channels of a file with your subscriptions. Null when you close the question. */
+  /** Asks you for a file with your subscriptions and follows its channels. Null if you cancel. */
   followFile(): Promise<number | null>;
 
   onSettings(listen: (settings: Settings) => void): () => void;
@@ -75,32 +75,32 @@ export type Core = {
   savePassword(site: string, password: string): Promise<void>;
   exportSettings(): Promise<void>;
   importSettings(): Promise<void>;
-  /** Goes back to the first settings. The recipes and the accounts stay. */
+  /** Resets the settings. It keeps the recipes, the accounts, the notifications and the language. */
   resetSettings(): Promise<void>;
   testNotice(notice: Notice): Promise<void>;
-  /** The page for the phone and the browser, with its key. Null while it is off. It rejects when the port is busy. */
+  /** The address of the page for the phone and the browser, with its key. Null while it's off. It rejects when the port is busy. */
   remoteAddress(): Promise<string | null>;
-  /** The address of a channel for a podcast app, or of everything with "all". Null while the page is off. */
+  /** The podcast address of a channel, or of the whole library with "all". Null while the page is off. */
   feedAddress(id: string): Promise<string | null>;
   onEngine(listen: (engine: Engine) => void): () => void;
   updateEngine(): Promise<void>;
   previousEngine(): Promise<void>;
   exportLog(): Promise<void>;
 
-  /** Bytes left on the disk of a folder. */
+  /** Free bytes on the disk where a folder is. */
   space(folder: string): Promise<number | null>;
   pickFolder(): Promise<string | null>;
   pickFile(): Promise<string | null>;
   clipboard(): Promise<string | null>;
-  /** The menu bar can send you to a screen. */
+  /** The menu bar can open a screen. */
   onGo(listen: (screen: Screen) => void): () => void;
-  /** Links that arrive from the browser, or from the icon of the menu bar. */
+  /** Links sent from the browser or pasted from the menu bar icon. */
   onAdded(listen: (links: string[]) => void): () => void;
-  /** Opens a page in a window of its own, to find the videos that it loads. */
+  /** Opens a page in another window, to find the videos it loads. */
   openFinder(url: string): Promise<void>;
   closeFinder(): Promise<void>;
   onFound(listen: (found: Found) => void): () => void;
-  /** Remembers the page of a video, because many sites only give it to who comes from there. */
+  /** Remembers the page of a video. Many sites only give the video if you come from that page. */
   cameFrom(found: Found): Promise<void>;
 };
 

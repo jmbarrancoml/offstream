@@ -1,4 +1,4 @@
-//! What an address says by itself.
+//! What the app can tell from a link without opening it.
 
 /// "https://www.youtube.com/@Blender" gives "youtube.com/@Blender".
 pub fn address(url: &str) -> &str {
@@ -27,7 +27,7 @@ pub fn is_at(url: &str, place: &str) -> bool {
     url.strip_prefix(&place).is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
 }
 
-/// The same for two links to the same video, to know if you already have it.
+/// A key that two links to the same video share. The app uses it to know if you already have a video.
 pub fn key(url: &str, id: &str, item: Option<u32>) -> String {
     if !id.is_empty() && ["youtube.com", "youtu.be"].iter().any(|site| is_at(url, site)) {
         return format!("youtube:{id}");
@@ -61,7 +61,7 @@ mod tests {
         assert!(is_at("https://www.youtube.com/@Blender/videos", "youtube.com/@blender"));
         assert!(!is_at("https://www.youtube.com/@BlenderStudio", "youtube.com/@blender"));
         assert!(!is_at("https://notyoutube.com/a", "youtube.com") && !is_at("https://a.com", ""));
-        // The app sends your account to the site of the link, so nobody can dress up as another one.
+        // The app sends your account to the link's site, so a link must not pass for one of another site.
         assert!(!is_at("https://youtube.com:80@evil.com/a", "youtube.com") && !is_at("https://youtube.com@evil.com", "youtube.com"));
         assert!(!is_at("https://evil.com/youtube.com", "youtube.com") && is_at("https://youtube.com:443/a", "youtube.com"));
     }

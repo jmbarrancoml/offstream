@@ -1,4 +1,4 @@
-//! The channels and lists that the app looks at by itself: what is new, what to skip and what to throw away.
+//! The channels and lists that you follow: what is new in them, what to skip and which old files to delete.
 
 use crate::probe::{self, Found};
 use crate::types::*;
@@ -6,9 +6,9 @@ use crate::{Core, files, lists};
 use std::sync::Arc;
 use std::time::Duration;
 
-/// The newest videos of each part of a channel. A list can get new ones in any place, so it is read whole.
+/// How many of the newest videos to read in each part of a channel. Lists are read whole, because a new video can be anywhere.
 const NEWEST: usize = 30;
-/// After a look that failed, the next one comes sooner.
+/// The wait after a check that failed, which is shorter than the usual one.
 const AGAIN: f64 = 900.0;
 
 impl Rules {
@@ -21,7 +21,7 @@ impl Rules {
         kind && self.allow(&entry.title, entry.duration, entry.published.as_deref())
     }
 
-    /// Whether a video passes. What nobody knows yet passes, and the app looks again when it reads the video.
+    /// Whether a video fits the rules. Missing details count as a yes, and the app checks again when it reads the video.
     pub fn allow(&self, title: &str, duration: Option<f64>, published: Option<&str>) -> bool {
         let title = title.to_lowercase();
         let has = |words: &str| words.split(',').map(|word| word.trim().to_lowercase()).filter(|word| !word.is_empty()).any(|word| title.contains(&word));
@@ -63,7 +63,7 @@ impl Core {
         self.tell_follows();
     }
 
-    /// Looks now, at one or at all of them.
+    /// Checks one of them now, or all.
     pub fn check_follows(&self, id: Option<&str>) {
         for follow in self.follows().into_iter().filter(|follow| id.is_none_or(|id| follow.id == id)) {
             let _ = self.store.save_follow(&Follow { checked: 0.0, ..follow });
@@ -107,7 +107,7 @@ impl Core {
     fn look_for_new(&self, mut follow: Follow) {
         let most = (follow.kind == ListKind::Channel).then_some(NEWEST);
         let found = self.wait_for_tools().and_then(|(tools, settings)| self.find(&follow.url, None, most, &tools, &settings));
-        // It may have changed, or gone, while the site answered.
+        // You may have changed or removed it while the site answered.
         let Some(saved) = self.follows().into_iter().find(|one| one.id == follow.id) else { return };
         (follow.choice, follow.rules, follow.keep, follow.paused, follow.quiet) = (saved.choice, saved.rules, saved.keep, saved.paused, saved.quiet);
         follow.checked = files::now();
@@ -117,7 +117,7 @@ impl Core {
                 follow.thumbnail = follow.thumbnail.or(probe.thumbnail.clone());
                 self.take_new(&mut follow, &probe, list);
             }
-            // One with a single video reads as that video.
+            // yt-dlp reads a channel with one video as that video.
             Ok(Found::Video(probe)) => {
                 follow.trouble = None;
                 let list = List { kind: follow.kind, url: follow.url.clone(), title: follow.title.clone(), entries: vec![Entry::of(&probe)], more: false };
@@ -140,7 +140,7 @@ impl Core {
         // Members see some videos days before the rest, so a closed one can open later.
         fresh.retain(|(_, entry)| !(entry.closed && (follow.rules.no_members || !follow.begun)));
         if !follow.begun {
-            // Only what comes from now on. The videos that it has today are in the list for you to choose.
+            // The first check only takes note of the videos. You choose which of those to download in the list.
             follow.begun = true;
             return self.store.see(&follow.id, fresh.iter().map(|(_, entry)| entry.key())).unwrap_or_default();
         }
@@ -200,7 +200,7 @@ mod tests {
         assert!(!rules.allow_entry(&entry("Review teaser", EntryKind::Video)));
         assert!(!rules.allow_entry(&entry("Vlog", EntryKind::Video)));
         assert!(!rules.allow("A review", Some(7200.0), None) && !rules.allow("A review", None, Some("2025-12-31")));
-        // A list that doesn't say the date leaves the question for later.
+        // Without a date in the list, the app checks it when it reads the video.
         assert!(rules.allow("A review", None, None));
     }
 

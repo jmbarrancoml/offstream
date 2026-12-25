@@ -3,8 +3,8 @@ import type { Choice, Engine, Entry, Follow, Item, Job, Line, List, Picture, Pla
 import { kept } from "@/lib/clips";
 import type { Screen } from "@/state";
 
-// A core without Rust, for the design and the tests that count clicks. The real one is src-tauri/core.
-// ?scene=empty starts with nothing, ?speed=20 downloads faster, ?still holds the downloads where they are and ?language=es speaks Spanish.
+// A fake core in TypeScript, for `pnpm dev` and the interface tests. The real one is src-tauri/core.
+// ?scene=empty starts with nothing, ?speed=20 downloads faster, ?still freezes the downloads and ?language=es is in Spanish.
 
 const at = (path: string) => new URL(`./fixtures/${path}`, import.meta.url).href;
 const sheets = (name: string, count: number) => Array.from({ length: count }, (_, i) => at(`${name}-${i}.jpg`));
@@ -89,7 +89,7 @@ const song: Probe = {
   strip: null,
 };
 
-/** A probe with the little that a list says. */
+/** A probe with the few details that a list gives. */
 const light = (patch: Partial<Probe>): Probe => ({ ...bunny, pictures: [], sounds: [], subtitles: [], chapters: [], strip: null, ...patch });
 
 const films = ["Big Buck Bunny", "Sintel", "Tears of Steel", "Cosmos Laundromat", "Caminandes: Gran Dillama", "Caminandes: Llamigos", "Glass Half", "Agent 327: Operation Barbershop", "Hero", "The Daily Dweebs", "Spring", "Coffee Run", "Sprite Fright", "Charge", "Wing It!", "Elephants Dream"];
@@ -217,7 +217,7 @@ export function plan(probe: Probe, choice: Choice): Plan {
 const later = <T>(value: T, ms = 700) => new Promise<T>((resolve) => window.setTimeout(() => resolve(structuredClone(value)), ms));
 const trouble = (kind: Trouble["kind"], detail: string): Trouble => ({ kind, detail });
 
-/** A value that tells who listens when it changes. */
+/** A value that tells its listeners when it changes. */
 function live<T>(value: T) {
   const listeners = new Set<(value: T) => void>();
   return {
@@ -299,7 +299,7 @@ const lines: Line[] = words.map((said, i) => ({ from: 60 + i * 9, to: 66 + i * 9
 
 type Live<T> = { get: () => T; set: (value: T) => void };
 
-/** What a test can change while the window is open: what the core tells it, and each of its answers in `core`. */
+/** What a test can change while the window is open: the values the core sends, and its answers in `core`. */
 export type Pretend = { core: Core; jobs: Live<Job[]>; follows: Live<Follow[]>; engine: Live<Engine>; added: Live<string[]>; place: Live<Screen> };
 
 declare global {

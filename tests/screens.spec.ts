@@ -5,16 +5,15 @@ import { es } from "@/text/es";
 import { misplaced } from "./misplaced";
 import { scenes } from "./scenes";
 
-// Each screen, looked at in three ways: whether a person who can't see it or use a mouse can work with it,
-// whether everything has its place, and whether it looks as it did. After a change of design that you want:
-// pnpm exec playwright test screens --project=webkit --update-snapshots
+// Checks each screen in three ways: its accessibility with axe, that nothing is cut or on top of something else, and that
+// it looks the same as its saved picture. If you change the design on purpose, save the new pictures with `pnpm pictures`.
 
 const texts = { en, es };
 const sizes = { wide: { width: 1180, height: 800 }, narrow: { width: 720, height: 640 }, phone: { width: 390, height: 780 } };
 
 type Look = { language?: keyof typeof texts; size?: keyof typeof sizes; theme?: "light" | "dark" };
 
-/** Opens a scene with the same day, the same downloads and nothing moving. Gives the errors that the page writes. */
+/** Opens a scene with a fixed date, the same downloads and no animations. Returns the errors that the page logs. */
 async function open(page: Page, name: string, { language = "en", size = "wide", theme = "light" }: Look = {}) {
   const wrong: string[] = [];
   page.on("console", (message) => message.type() === "error" && wrong.push(message.text()));
@@ -27,7 +26,7 @@ async function open(page: Page, name: string, { language = "en", size = "wide", 
   await page.locator(`html[lang=${language}] nav`).waitFor();
   await go(page, texts[language]);
   await page.mouse.move(0, 0);
-  // Out of the opening movements, and with the pictures there.
+  // Waits until the images load and the animations end.
   await page.evaluate(async () => {
     await Promise.all([...document.images].map((image) => image.decode().catch(() => {})));
     await Promise.all(document.getAnimations().filter((one) => one.effect?.getComputedTiming().endTime !== Infinity && one.playState === "running").map((one) => one.finished.catch(() => {})));
@@ -50,7 +49,7 @@ for (const name of Object.keys(scenes)) {
     for (const size of ["wide", "narrow", "phone"] as const)
       test(`${name} fits, ${size} in ${language}`, async ({ page }) => {
         expect(await open(page, name, { language, size }), "errors of the page").toEqual([]);
-        // So tall that there is nothing left to scroll.
+        // Tall enough to show everything without scrolling.
         await page.setViewportSize({ ...sizes[size], height: 4000 });
         expect(await page.evaluate(misplaced)).toEqual({ outside: [], cut: [], over: [], loose: [], squeezed: [] });
       });
@@ -60,7 +59,7 @@ for (const name of Object.keys(scenes)) {
     test(`${name} looks the same, ${kind}`, async ({ page, browserName }) => {
       test.skip(browserName !== "webkit", "the window of the app is WebKit");
       await open(page, name, look);
-      // The system draws the controls of the video, and they come and go.
+      // It hides the video, because the system's controls appear and disappear.
       await expect(page).toHaveScreenshot(`${name}-${kind}.png`, { mask: [page.locator("video")] });
     });
   }

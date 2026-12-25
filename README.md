@@ -2,26 +2,62 @@
 
 # Offstream
 
-A Mac app for [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link and the app tells you in one sentence what
-it will save. Press the underlined words to change them.
+A Mac app that downloads videos with [yt-dlp](https://github.com/yt-dlp/yt-dlp). Paste a link and it tells you in one
+sentence what it will save. Click the underlined words to change them.
 
 ![A video ready to download, and the queue below it](tests/pictures/downloads-light.png)
 
-The first time you open it, the app downloads yt-dlp, Deno and ffmpeg, and checks each one against its published
-checksum. If you have Deno or ffmpeg from Homebrew, it uses yours. It checks for a new yt-dlp once a day. To save
-the photos on a page, install [gallery-dl](https://github.com/mikf/gallery-dl) with Homebrew, pipx or uv.
+| ![The clip options, with a start and an end](tests/pictures/clip-light.png) | ![A list of 16 videos with 14 selected](tests/pictures/list-light.png) |
+|---|---|
+| Cut a clip before you download it | Choose which videos of a list to save |
+| ![The library, with five files](tests/pictures/library-light.png) | ![Three channels, each with its rules](tests/pictures/following-light.png) |
+| Search what you've downloaded | Follow a channel and choose what it downloads |
+| ![The audio options, with languages, formats and tags](tests/pictures/sound-light.png) | ![The quality menu in dark mode](tests/pictures/quality-dark.png) |
+| Save the audio, with its title, artist and album | Dark mode |
 
-There is no installer yet. You build it with the commands below. It's tested on a Mac, but not yet on Windows, Linux
-or Docker.
+## Install it
 
-## Run it
+[Download Offstream](https://github.com/jmbarrancoml/offstream/releases/latest/download/Offstream.dmg), open the file
+and drag the app to Applications. It needs macOS 12 or later, on Apple silicon or Intel. It's tested on macOS 26 with
+Apple silicon. The Intel version has run through Rosetta, but not on an Intel Mac.
+
+> [!IMPORTANT]
+> **macOS blocks Offstream the first time you open it**, because Apple hasn't verified it yet. That needs a paid
+> developer account, which is still pending. Until then, you have to allow it yourself:
+>
+> 1. Open Offstream and close the warning.
+> 2. In System Settings, go to Privacy & Security, scroll down and click **Open Anyway**. The button stays there for
+>    about an hour.
+> 3. Enter your password. After that, it opens like any other app.
+
+The first time, the app downloads yt-dlp, Deno and ffmpeg, and checks each one against its published checksum. If you
+have Deno or ffmpeg from Homebrew, it uses yours. To save the photos on a page, install
+[gallery-dl](https://github.com/mikf/gallery-dl) with Homebrew, pipx or uv.
+
+The app looks for a new yt-dlp once a day. It doesn't update itself yet, but new versions will be in
+[Releases](https://github.com/jmbarrancoml/offstream/releases).
+
+## Is it safe?
+
+Yes. All the code is here, and you can read it or build the app yourself with the commands below.
+
+There's no account to create, and it has no ads or tracking. It connects to the sites you download from, to GitHub for
+yt-dlp and Deno, and to [ffmpeg.martin-riedl.de](https://ffmpeg.martin-riedl.de) for ffmpeg. It also uses MusicBrainz
+when you look up a song, SponsorBlock when you mark or cut sponsors, and the notification service you set up, if any.
+
+## Build it
 
 ```bash
 pnpm install
-pnpm dev          # the interface in a browser, with sample downloads
-pnpm tauri dev    # the real app
-pnpm tauri build --bundles app
+pnpm dev             # the interface in a browser, with sample downloads
+pnpm tauri dev       # the real app
+pnpm tauri build     # the app for your Mac
+pnpm run installer   # the file in Releases, for Apple silicon and Intel
 ```
+
+For the installer, Rust also needs the target of the other kind of Mac. On Apple silicon, add it with
+`rustup target add x86_64-apple-darwin`. On Intel, the target is `aarch64-apple-darwin`. Windows, Linux and Docker
+aren't tested yet.
 
 ## From the browser
 
@@ -37,8 +73,11 @@ javascript:location.href='offstream://add?url='+encodeURIComponent(location.href
 
 ## From a phone or another program
 
-Turn on "Phone and browser" in Settings. The address it gives you includes a key, and anyone who has it can see your
-downloads, add more and delete them. Use it on a network you trust, because the connection isn't encrypted.
+In Settings › Phone and browser, turn on "Let my phone and my browser send links". The address it gives you includes a
+key, and anyone who has it can see your downloads, add more and delete them. Use it on a network you trust, because the
+connection isn't encrypted.
+
+<img src="tests/pictures/downloads-phone.png" width="280" alt="The same video and queue on a phone" />
 
 With the key you can also send a link from another program:
 
@@ -83,7 +122,7 @@ The address in the logs has the container's IP. Replace it with your server's.
 | `tests` | The interface tests and the pictures they compare |
 | `coverage` | The 2,894 requests from users of 13 similar apps, each with the feature that answers it |
 
-The logo is `src/icon.svg`. `pnpm tauri icon src/icon.svg` makes the icons of the app from it.
+The logo is `src/icon.svg`. `pnpm tauri icon src/icon.svg` makes the app's icons from it.
 
 ## Tests
 
@@ -94,16 +133,16 @@ pnpm check --all    # also makes real videos with yt-dlp and ffmpeg, and downloa
 ```
 
 `pnpm install` sets up the git hook that runs `pnpm check`. If a step fails, you see its output and the command to
-repeat it. The first time, install the test browser with `pnpm exec playwright install webkit`. The others run in
-the Chrome you already have.
+repeat it. The interface tests run in the Chrome you already have and in WebKit, which you install once with
+`pnpm exec playwright install webkit`.
 
 | Step | What it checks |
 |---|---|
-| `types`, `warnings` | TypeScript, and clippy without a single warning |
+| `types`, `warnings` | TypeScript's types and clippy's warnings |
 | `units` | Sizes, dates and texts, and that the interface and the core agree on every type and call |
 | `features` | Each feature has a test |
 | `core` | The queue, the library, the channels and the page for phones, with a fake yt-dlp |
-| `browsers` | Each control asks for what it says, in Chrome and WebKit, and the page for phones works over the real core |
+| `browsers` | Each control does what it says, in Chrome and WebKit, and the page for phones works with the Rust core |
 | `window` | The app itself, with its window hidden |
 | `videos` | The files that yt-dlp and ffmpeg make: length, codecs, tags and subtitles |
 | `network` | The download of yt-dlp, Deno and ffmpeg, and a YouTube film saved in five ways |

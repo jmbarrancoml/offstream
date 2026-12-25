@@ -1,7 +1,6 @@
 //! Small things that the app asks of the computer.
 
 use chrono::Timelike;
-use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
@@ -9,20 +8,19 @@ use std::process::{Child, Command, Stdio};
 /// the app wanted to open.
 pub const REHEARSAL: &str = "OFFSTREAM_REHEARSAL";
 
-/// The folder of the test in progress. The app that you install never has one.
+/// The folder of the test in progress. There is none outside the tests.
 pub(crate) fn rehearsal() -> Option<PathBuf> {
     cfg!(debug_assertions).then(|| std::env::var_os(REHEARSAL)).flatten().map(PathBuf::from)
 }
 
-/// In a test, writes down what the app wanted to do and says that it is done.
+/// In a test, notes what the app wanted to do and returns true.
 fn pretend(what: &str) -> bool {
     let Some(folder) = rehearsal() else { return false };
-    let list = std::fs::create_dir_all(&folder).and_then(|()| std::fs::File::options().create(true).append(true).open(folder.join("asked")));
-    list.and_then(|mut list| writeln!(list, "{what}")).expect("a test can write in its folder");
+    std::fs::create_dir_all(&folder).and_then(|()| crate::files::add_line(&folder.join("asked"), what)).expect("a test can write in its folder");
     true
 }
 
-/// The hour of the clock on the wall, from 0 to 23.
+/// The local hour, from 0 to 23.
 pub fn hour() -> u8 {
     chrono::Local::now().hour() as u8
 }
@@ -36,7 +34,7 @@ pub fn is_open(hours: Option<(u8, u8)>, hour: u8) -> bool {
     }
 }
 
-/// Keeps the computer awake while it lives.
+/// Keeps the computer awake until it's dropped.
 pub struct Awake(Option<Child>);
 
 impl Awake {
@@ -44,7 +42,7 @@ impl Awake {
         let program = if pretend("stay awake") {
             None
         } else if cfg!(target_os = "macos") {
-            // It also ends by itself if the app dies.
+            // It also ends if the app crashes.
             Command::new("/usr/bin/caffeinate").args(["-i", "-w", &std::process::id().to_string()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().ok()
         } else {
             None
@@ -96,7 +94,7 @@ pub fn show(file: &str, in_folder: bool) {
     let _ = command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
-/// Runs your program with the files of a download. It goes without a shell, so a name can't become a command.
+/// Runs your program with the files of a download. It doesn't use a shell, so a file name can't run as a command.
 pub fn run_script(script: &str, files: &[String], url: &str) -> Result<(), String> {
     let status = Command::new(Path::new(script)).args(files).env("DOWNLOAD_URL", url).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).status();
     match status {

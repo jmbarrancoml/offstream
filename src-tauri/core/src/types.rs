@@ -1,4 +1,4 @@
-//! The shapes that cross to the window. `src/core/types.ts` has the same ones: keep both sides equal.
+//! The types that the core and the window share. Keep them the same as the ones in `src/core/types.ts`.
 
 use serde::{Deserialize, Serialize};
 
@@ -82,7 +82,7 @@ pub enum Live {
     Upcoming,
 }
 
-/// Without pictures and sounds it is one that nobody has read yet, like the videos of a list.
+/// If it has no pictures or sounds, the app hasn't read the video yet. The videos of a list start like this.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Probe {
     pub url: String,
@@ -109,13 +109,13 @@ pub struct Probe {
     /// How many photos the page has, when it has those and no video.
     #[serde(default)]
     pub photos: Option<u32>,
-    /// The page where the app found this video. Many sites only give it to who comes from there.
+    /// The page where the app found this video. Many sites only give the video if you come from that page.
     #[serde(default)]
     pub from: Option<String>,
 }
 
 impl Probe {
-    /// One that nobody has read yet: what a list or a search says about it.
+    /// A video that the app hasn't read yet, with the details from a list or a search.
     pub fn light(url: &str, title: &str) -> Self {
         Self {
             url: url.into(),
@@ -191,7 +191,7 @@ pub enum EntryKind {
     Live,
 }
 
-/// One video of a list, with the little that the list says about it.
+/// One video of a list, with the few details that the list gives.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Entry {
     pub url: String,
@@ -214,11 +214,11 @@ pub struct Entry {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ListKind {
-    /// A channel or a user: new videos keep arriving.
+    /// A channel or a user, which can publish new videos.
     Channel,
     List,
     Search,
-    /// A page that happens to have several videos.
+    /// A page with several videos that isn't a list.
     Page,
     /// Links that you pasted together.
     Links,
@@ -230,7 +230,7 @@ pub struct List {
     pub url: String,
     pub title: String,
     pub entries: Vec<Entry>,
-    /// The list goes on, and the app only read its start.
+    /// The list is longer than what the app has read.
     pub more: bool,
 }
 
@@ -254,7 +254,7 @@ pub enum Take {
     Video,
     Sound,
     Both,
-    /// Only what goes with it: the text, the comments, the cover.
+    /// Only the extras, like the description, the comments or the cover.
     Extras,
 }
 
@@ -318,7 +318,7 @@ pub enum FileDate {
     Published,
 }
 
-/// What the file says about itself. What you leave empty keeps what the site says.
+/// The file's tags. The ones you leave empty keep the site's values.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Tags {
@@ -401,7 +401,7 @@ pub struct Choice {
     pub name: Option<String>,
     pub date: FileDate,
 
-    /// How to build the name, like "{author} - {title}". A name that you write wins over it.
+    /// The template for the name, like "{author} - {title}". If you write a name, the app uses yours.
     #[serde(default)]
     pub template: Option<String>,
     #[serde(default)]
@@ -440,7 +440,7 @@ pub struct Choice {
     /// A live video from its start instead of from now.
     #[serde(default)]
     pub from_start: bool,
-    /// Leaves nothing in the library or in the log, and the queue forgets it when the app closes.
+    /// Keeps the download out of the library and the log. The queue forgets it when the app closes.
     #[serde(default)]
     pub private: bool,
     #[serde(default)]
@@ -457,13 +457,13 @@ pub struct Choice {
     pub recipe: Option<String>,
 }
 
-/// A choice with a name, to use it again. It only keeps what differs from the usual.
+/// A choice saved with a name. It only has the fields that differ from the default.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Recipe {
     pub id: String,
     pub name: String,
     pub choice: serde_json::Map<String, serde_json::Value>,
-    /// Where it applies by itself: "youtube.com", "youtube.com/@Blender".
+    /// The sites or channels where the app uses it without asking, like "youtube.com" or "youtube.com/@Blender".
     #[serde(default)]
     pub sites: Vec<String>,
 }
@@ -478,7 +478,7 @@ pub struct Quality {
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Plan {
-    /// The ending of the file that you get, after converting it.
+    /// The extension of the final file, after any conversion.
     pub out: String,
     pub bytes: Option<u64>,
     pub picture: Option<Picture>,
@@ -517,7 +517,7 @@ pub enum TroubleKind {
     Upcoming,
     /// The video has a password of its own.
     Password,
-    /// A page with photos, for the other engine.
+    /// A page with photos, which gallery-dl downloads.
     Photos,
     SlowDown,
     Blocked,
@@ -589,7 +589,7 @@ pub struct Job {
     /// It waits until this moment, in seconds since 1970.
     #[serde(default)]
     pub start_at: Option<f64>,
-    /// The channel or list that brought it, when you follow one.
+    /// The followed channel or list that it comes from, if any.
     #[serde(default)]
     pub follow: Option<String>,
 }
@@ -602,14 +602,14 @@ impl Job {
     }
 }
 
-/// What a start can say about when and where a download comes from.
+/// When to start a download, and the list or channel that it comes from.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Origin {
     pub list: Option<InList>,
     pub start_at: Option<f64>,
     pub follow: Option<String>,
-    /// Leaves it in the list without starting.
+    /// Adds it to the queue without starting it.
     pub paused: bool,
 }
 
@@ -645,7 +645,7 @@ impl Default for Rules {
     }
 }
 
-/// A channel or a list that the app looks at by itself.
+/// A channel or a list that you follow.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Follow {
@@ -664,13 +664,13 @@ pub struct Follow {
     /// Doesn't tell you when one of its downloads finishes.
     #[serde(default)]
     pub quiet: bool,
-    /// The app has already written down the videos that were there when you started following.
+    /// The app has already noted the videos that were there when you started following.
     #[serde(default)]
     pub begun: bool,
-    /// Seconds since 1970 of the last look.
+    /// When the app last checked it, in seconds since 1970.
     #[serde(default)]
     pub checked: f64,
-    /// How many it took in the day of `counted`.
+    /// How many videos it downloaded on the day in `counted`.
     #[serde(default)]
     pub today: u32,
     #[serde(default)]
@@ -691,7 +691,7 @@ impl Follow {
 pub struct Picked {
     pub entry: Entry,
     pub place: u32,
-    /// What this one has different from the rest: `{ "height": 720 }`.
+    /// The options that you changed only for this video, like `{ "height": 720 }`.
     #[serde(default)]
     pub own: serde_json::Map<String, serde_json::Value>,
 }
@@ -723,14 +723,14 @@ pub struct Item {
     pub finished: u64,
     #[serde(default)]
     pub missing: bool,
-    /// The same for two downloads of the same video.
+    /// A key that two downloads of the same video share.
     #[serde(default)]
     pub key: String,
     #[serde(default)]
     pub follow: Option<String>,
     #[serde(default)]
     pub published: Option<String>,
-    /// The cleaning of a channel leaves it alone.
+    /// The channel's cleanup doesn't delete it.
     #[serde(default)]
     pub protected: bool,
     /// The site doesn't have it any more.
@@ -774,7 +774,7 @@ pub enum Channel {
 #[serde(rename_all = "lowercase")]
 pub enum ProxyUse {
     Always,
-    /// Only after a site says that your country can't watch it.
+    /// Only after a site says that the video isn't available in your country.
     Blocked,
 }
 
@@ -802,7 +802,7 @@ pub enum NoticeKind {
     Webhook,
 }
 
-/// Somewhere outside the computer that hears about finished downloads.
+/// A service that gets a message when a download finishes or fails.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Notice {
     pub kind: NoticeKind,
@@ -816,12 +816,12 @@ pub struct Notice {
     pub grouped: bool,
 }
 
-/// The door for the phone, the browser extension and other programs.
+/// The settings of the server for phones, the browser extension and other programs.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Remote {
     pub on: bool,
-    /// Also for the other devices of your network, not only for this computer.
+    /// Lets other devices on your network connect too.
     pub network: bool,
     pub port: u16,
     pub key: String,
@@ -833,7 +833,7 @@ impl Default for Remote {
     }
 }
 
-/// A setting that isn't in the saved file takes its default, so an update can add new ones.
+/// A setting that wasn't saved gets its default value, so an update can add new ones.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -872,10 +872,10 @@ pub struct Settings {
     pub plugins: Option<String>,
     /// Hours of the day when it can download, like 1 and 7.
     pub hours: Option<(u8, u8)>,
-    /// Hours between one look at what you follow and the next.
+    /// How often to check what you follow, in hours.
     pub follow_every: u32,
     pub notices: Vec<Notice>,
-    /// Where it leaves a copy of the settings each time they change.
+    /// The folder where the app saves a copy of the settings each time they change.
     pub backup: Option<String>,
     /// "system", "en" or "es".
     pub language: String,
@@ -951,10 +951,10 @@ pub struct Engine {
     pub deno: Option<String>,
     pub ffmpeg: Option<String>,
     pub previous: Option<String>,
-    /// The program for pages with photos, when you have it.
+    /// The version of gallery-dl, if you have it.
     #[serde(default)]
     pub gallery: Option<String>,
-    /// This ffmpeg can draw subtitles on the picture.
+    /// This ffmpeg can burn in subtitles.
     #[serde(default)]
     pub burns: bool,
     pub trouble: Option<Trouble>,

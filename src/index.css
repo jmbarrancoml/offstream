@@ -75,7 +75,7 @@
   * {
     border-color: var(--border);
   }
-  /* Text size in Settings changes the root, and everything in rem follows. */
+  /* The text size in Settings changes the root size, and the sizes in rem change with it. */
   html {
     font-size: 16px;
   }
@@ -102,7 +102,7 @@
   }
 }
 
-/* A word of the sentence that you can press. The dots say so without turning it into a button. */
+/* A word of the sentence that you can click, with a dotted underline. */
 @utility word {
   border-radius: 4px;
   text-align: start;

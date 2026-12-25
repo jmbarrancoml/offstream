@@ -9,10 +9,10 @@ import { languageName, t } from "@/text/text";
 
 type SentenceProps = { draft: Draft; probe: Probe; choice: Choice; plan: Plan; onChooseVideos: () => void };
 
-/** The qualities to offer for videos that nobody has read yet. */
+/** The qualities to offer for a list, whose videos the app hasn't read yet. */
 const usualHeights = [2160, 1440, 1080, 720, 480];
 
-/** What the download will do, in one sentence. A word is there when the link gives something to choose. */
+/** One sentence that says what the app will download. It only mentions the options that the link has. */
 export function Sentence({ draft, probe, choice, plan, onChooseVideos }: SentenceProps) {
   const { id, list } = draft;
   const usual = useApp((state) => state.settings?.folder);
@@ -125,7 +125,7 @@ export function Sentence({ draft, probe, choice, plan, onChooseVideos }: Sentenc
         </MenuItem>
       </Word>
     ),
-    // Nobody knows yet which subtitles the videos of a list have, so it offers yours.
+    // The app doesn't know yet which subtitles the videos of a list have, so it offers your languages.
     subtitles: picture && (list || probe.subtitles.length > 0) && (
       <Word label={t.subtitles.label} text={subtitlesText(choice)}>
         <MenuItem selected={!choice.subtitles} onSelect={() => change({ subtitles: null })}>
@@ -220,14 +220,14 @@ const MARK = /^[,.]/;
 /** The comma or the full stop after a word. */
 const After = createContext<string | undefined>(undefined);
 
-/** A sentence with words that you can press. */
+/** A sentence with words that you can click. */
 export function Words({ words, className }: { words: React.ReactNode[]; className?: string }) {
   return (
-    // A menu can't live inside a <p>.
+    // This is a <div> because a menu can't go inside a <p>.
     <div className={className ?? "text-[0.9375rem] leading-7 text-pretty"}>
       {words.map((word, i) => {
         const next = words[i + 1];
-        // The word before a text writes its mark.
+        // The word before a text already includes the text's first comma or full stop.
         if (typeof word === "string") return <Fragment key={i}>{i && typeof words[i - 1] !== "string" ? word.replace(MARK, "") : word}</Fragment>;
         return (
           <After key={i} value={typeof next === "string" ? next.match(MARK)?.[0] : undefined}>
@@ -245,7 +245,7 @@ export function Word({ label, text, children }: { label: string; text: string; c
     <Menu
       label={label}
       trigger={
-        // A button of two lines is as wide as the text, and a mark outside it would be far from the last letter.
+        // The comma goes inside the button. When a button takes two lines, a comma outside it is far from the last letter.
         <button type="button" className="word">
           <span>{text}</span>
           {mark && <i aria-hidden>{mark}</i>}
@@ -287,7 +287,7 @@ function Which({ draft: { id, marks, reversed }, list, onChooseVideos }: { draft
 
 const usualExtras: Extra[] = ["description", "cover"];
 
-/** Saving only the extras needs at least one. The ones that it adds go away with it, because nobody asked for them next to the video. */
+/** "Only extras" needs at least one extra, so it adds the usual ones. They're removed if you go back to the video. */
 function taking(take: Choice["take"], { take: now, extras }: Choice): Partial<Choice> {
   if (take === "extras") return extras.length ? { take } : { take, extras: usualExtras };
   return now === "extras" && String(extras) === String(usualExtras) ? { take, extras: [] } : { take };

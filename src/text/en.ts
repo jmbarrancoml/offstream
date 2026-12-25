@@ -1,6 +1,6 @@
 import type { Choice, Extra, Job, Notice, SoundFormat, Target, TroubleKind } from "@/core/types";
 
-/** The words of the sentence that you can press. Each language puts them in its own order. */
+/** The words of the sentence that you can click. Each language has its own order. */
 export type Words<T> = {
   /** Which videos of a list. */
   which?: T | false;
@@ -352,7 +352,7 @@ export const en = {
     tools: "Library",
     bring: "Add the videos in a folder…",
     brought: (n: number) => (n ? `Added ${count(n, "file")}` : "That folder has nothing new"),
-    check: "Check which ones are gone from their site",
+    check: "Check which ones are no longer online",
     checking: "Checking them one by one and marking the ones that are gone",
     space: "Space by channel",
     noAuthor: "No channel",

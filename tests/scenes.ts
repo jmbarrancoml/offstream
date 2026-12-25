@@ -1,7 +1,7 @@
 import type { Page } from "@playwright/test";
 import type { Text } from "@/text/en";
 
-/** Pastes a text where the keyboard is, without touching the clipboard of the computer. */
+/** Pastes a text where the focus is, without using the computer's clipboard. */
 export async function paste(page: Page, text: string) {
   await page.evaluate((value) => {
     const data = new DataTransfer();
@@ -29,7 +29,7 @@ const screen = (name: keyof Text["nav"]) => (page: Page, t: Text) => page.locato
 
 type Scene = { empty?: boolean; go: (page: Page, t: Text) => Promise<void> };
 
-/** Each screen of the app with something in it, and how to get there. */
+/** The screens of the app with some content, and how to open each one. */
 export const scenes: Record<string, Scene> = {
   downloads: { go: draft },
   empty: { empty: true, go: async () => {} },
@@ -111,18 +111,18 @@ export const scenes: Record<string, Scene> = {
       await page.getByRole("region", { name: t.settings.sections.notices }).scrollIntoViewIfNeeded();
     },
   },
-  /** What a new computer shows while yt-dlp is on its way. */
+  /** The first start, while the app downloads yt-dlp. */
   installing: {
     empty: true,
     go: async (page, t) => {
       await page.evaluate(() => window.pretend.engine.set({ ...window.pretend.engine.get(), state: "installing", progress: 0.4 }));
-      // A narrow window has no place for it.
+      // A narrow window doesn't show it.
       await page.getByText(t.engine.installing).waitFor({ state: "attached" });
     },
   },
   wrong: {
     go: async (page, t) => {
-      // What the browser says when the core refuses something, without an error of the page.
+      // The event that the browser sends when a call to the core fails. This way the page itself doesn't log an error.
       await page.evaluate(() => window.dispatchEvent(new PromiseRejectionEvent("unhandledrejection", { promise: Promise.resolve(), reason: { kind: "folder", detail: "The disk isn't there" } })));
       await page.getByRole("alert").filter({ hasText: t.trouble.folder.title }).waitFor();
     },

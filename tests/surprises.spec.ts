@@ -3,7 +3,7 @@ import { en } from "@/text/en";
 import { asked, asks, ownClipboard } from "./asked";
 import { paste } from "./scenes";
 
-// What nobody pressed: a full disk, a yt-dlp that breaks, a link that comes from the browser, a file that is gone.
+// Tests what happens without a click: a full disk, a yt-dlp that breaks, a link from the browser, a file that's missing.
 
 const sintel = "https://www.youtube.com/watch?v=eRsGyueVLvQ";
 const card = (page: Page) => page.getByRole("article");
@@ -71,7 +71,7 @@ test("the link that you just copied is one press away", async ({ page }) => {
     await expect(field).toHaveAttribute("placeholder", en.field.copied("youtube.com/watch?v=eRsGyueVLvQ"), { timeout: 500 });
   }).toPass();
   await asks(page, () => page.getByRole("button", { name: en.field.useCopied }).click(), ["read", sintel, false]);
-  // It doesn't offer it again after you use it.
+  // It doesn't offer the same link twice.
   await page.getByRole("button", { name: en.draft.remove, exact: true }).click();
   await expect(card(page)).toHaveCount(0);
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
@@ -105,7 +105,7 @@ test("yt-dlp says how it goes, and one press brings it again", async ({ page }) 
     await expect(page.locator("nav")).toContainText(en.trouble[kind].title);
     const { length } = await asked(page, "updateEngine");
     await press(page, action);
-    // The window goes back to normal, and it asked once.
+    // The error goes away, and the app called the core once.
     await expect(page.locator("nav").getByRole("alert")).toHaveCount(0);
     expect(await asked(page, "updateEngine")).toHaveLength(length + 1);
   }
@@ -154,7 +154,7 @@ test("a message waits while you point at it", async ({ page }) => {
   await message.hover();
   await page.clock.runFor(60_000);
   await expect(message).toBeVisible();
-  // Who gets to its button with the keyboard has the same time.
+  // The time also stops when you reach its button with the keyboard.
   await message.getByRole("button", { name: en.player.close }).focus();
   await page.mouse.move(0, 0);
   await message.getByRole("button", { name: en.player.close }).blur();

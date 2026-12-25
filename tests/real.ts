@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import type { Settings } from "@/core/types";
 
-// The real page over the real core, as a phone sees them. Only yt-dlp and ffmpeg are fake: no test goes to the network.
+// Opens the page with the real core, like a phone does. yt-dlp and ffmpeg are fake, so the tests don't use the network.
 
 const root = resolve(import.meta.dirname, "..");
 const program = join(root, "src-tauri/target/debug/offstream-cli");
@@ -22,7 +22,7 @@ const freePort = () =>
     });
   });
 
-/** A server with its own folders. You can close it and open it again. */
+/** A server with its own folders. A test can close it and open it again. */
 export class Server {
   readonly room = mkdtempSync(join(tmpdir(), "ytdlp-real-"));
   readonly videos = join(this.room, "videos");
@@ -43,7 +43,7 @@ export class Server {
     return server;
   }
 
-  /** Leaves the settings where the server looks for them, so it never brings the real yt-dlp. */
+  /** Saves the settings before the server starts, so it doesn't download the real yt-dlp. */
   private seed(settings: Partial<Settings>) {
     const folder = join(this.room, "data/users/me");
     mkdirSync(folder, { recursive: true });
@@ -82,11 +82,11 @@ export class Server {
   get address() {
     return `http://127.0.0.1:${this.port}/`;
   }
-  /** The address with its key, as the app gives it to you. */
+  /** The address with its key, like the one in Settings. */
   get invitation() {
     return `${this.address}#key=${this.key}`;
   }
-  /** What the person finds in the folder of videos. */
+  /** The files in the downloads folder. */
   files() {
     return existsSync(this.videos) ? (readdirSync(this.videos, { recursive: true }) as string[]).sort() : [];
   }
@@ -99,7 +99,7 @@ export class Server {
     return readFileSync(join(this.room, "data/users/me/log.txt"), "utf8");
   }
 
-  /** Asks the core without the page. */
+  /** Calls the core without the page. */
   async ask<T>(name: string, args: object = {}): Promise<T> {
     const answer = await fetch(`${this.address}api/${name}`, { method: "POST", headers: { Authorization: `Bearer ${this.key}` }, body: JSON.stringify(args) });
     const value = await answer.json();
@@ -108,7 +108,7 @@ export class Server {
   }
 }
 
-/** A test with a server that nobody else uses. A page error or a failed request makes it fail. */
+/** A test with its own server. It fails if the page has an error or a request fails. */
 export const test = base.extend<{ server: Server; entered: Page }>({
   server: async ({}, use) => {
     const server = await Server.open();

@@ -1,15 +1,15 @@
-// The shapes that cross between the core (Rust, src-tauri/core) and the window. Keep both sides the same.
+// The types that the core and the window share. Keep them the same as the ones in `src-tauri/core/src/types.rs`.
 
 export type Picture = {
   format: string;
-  /** 0 when the site doesn't say it. */
+  /** 0 when the site doesn't say. */
   height: number;
   fps: number;
   codec: "h264" | "h265" | "av1" | "vp9" | "other";
   hdr: boolean;
   ext: string;
   bytes: number | null;
-  /** The file has its own sound, so nothing else has to be joined to it. */
+  /** The file already has sound, so it doesn't need a separate audio file. */
   hasSound: boolean;
 };
 
@@ -29,13 +29,13 @@ export type Subtitle = { language: string; name: string; automatic: boolean };
 
 export type Chapter = { title: string; from: number; to: number };
 
-/** Small frames of the whole video, in sheets, that some sites give before the download. */
+/** Small frames of the whole video, in sheets. Some sites have them, and the app shows them before you download. */
 export type Strip = { width: number; height: number; columns: number; rows: number; every: number; sheets: string[] };
 
-/** Without pictures and sounds it is one that nobody has read yet, like the videos of a list. */
+/** If it has no pictures or sounds, the app hasn't read the video yet. The videos of a list start like this. */
 export type Probe = {
   url: string;
-  /** Its place in the page, from 1, when a page has several videos without an address of their own. */
+  /** Its place in the page, from 1, when a page has several videos and they have no address of their own. */
   item: number | null;
   id: string;
   site: string;
@@ -62,7 +62,7 @@ export type Probe = {
 /** A video that a page loads, and the page. */
 export type Found = { url: string; page: string; title: string };
 
-/** One video of a list, with the little that the list says about it. */
+/** One video of a list, with the few details that the list gives. */
 export type Entry = {
   url: string;
   item: number | null;
@@ -84,7 +84,7 @@ export type List = {
   url: string;
   title: string;
   entries: Entry[];
-  /** The list goes on, and the app only read its start. */
+  /** The list is longer than what the app has read. */
   more: boolean;
 };
 
@@ -99,20 +99,20 @@ export type Place = "inside" | "beside" | "burned";
 
 export type Choice = {
   take: "video" | "sound" | "both" | "extras";
-  /** The tallest picture to take. Null takes the best there is. */
+  /** The highest quality to download. Null downloads the best one. */
   height: number | null;
-  /** What to prefer when a height comes in several codecs. */
+  /** Which one to choose when a quality comes in several codecs. */
   prefer: "compatible" | "quality" | "small";
-  /** One exact format from the full list. It wins over `height` and `prefer`. */
+  /** One exact format from the full list. With it, the app ignores `height` and `prefer`. */
   format: string | null;
   container: "auto" | "mp4" | "mkv" | "webm";
   soundFormat: SoundFormat;
-  /** Empty takes the original language. */
+  /** Empty means the original language. */
   languages: string[];
   subtitles: { languages: string[]; place: Place } | null;
-  /** Empty takes the whole video. */
+  /** Empty means the whole video. */
   clips: Clip[];
-  /** Cuts on the exact frame, which means encoding again around the cut. */
+  /** Cuts at the exact frame. It has to encode the video again around the cut. */
   exact: boolean;
   folder: string;
   sort: "none" | "author" | "site" | "kind" | "list";
@@ -120,12 +120,12 @@ export type Choice = {
   name: string | null;
   date: "downloaded" | "published";
 
-  /** How to build the name, like "{author} - {title}". A name that you write wins over it. */
+  /** The template for the name, like "{author} - {title}". If you write a name, the app uses yours. */
   template: string | null;
   noEmoji: boolean;
   /** Puts the place in the list before the name. */
   number: boolean;
-  /** What you leave empty keeps what the site says. */
+  /** The file's tags. The ones you leave empty keep the site's values. */
   tags: Tags;
   squareCover: boolean;
   /** One file for each chapter. */
@@ -145,7 +145,7 @@ export type Choice = {
   extras: Extra[];
   /** A live video from its start instead of from now. */
   fromStart: boolean;
-  /** Leaves nothing in the library or in the log. */
+  /** Keeps the download out of the library and the log. The queue forgets it when the app closes. */
   private: boolean;
   after: "nothing" | "open" | "reveal";
   /** A program to run with the path of the file. */
@@ -156,28 +156,28 @@ export type Choice = {
   recipe: string | null;
 };
 
-/** A choice with a name, to use it again. It only keeps what differs from the usual. */
+/** A choice saved with a name. It only has the fields that differ from the default. */
 export type Recipe = {
   id: string;
   name: string;
   choice: Partial<Choice>;
-  /** Where it applies by itself: "youtube.com", "youtube.com/@Blender". */
+  /** The sites or channels where the app uses it without asking, like "youtube.com" or "youtube.com/@Blender". */
   sites: string[];
 };
 
 export type Quality = { height: number; fps: number; hdr: boolean; bytes: number | null };
 
-/** What a choice turns into. */
+/** What the app will download with a choice. */
 export type Plan = {
-  /** The ending of the file that you get, after converting it. */
+  /** The extension of the final file, after any conversion. */
   out: string;
   bytes: number | null;
   picture: Picture | null;
   sounds: Sound[];
   ext: string;
-  /** Each height the link has, with the size it would take with this choice. */
+  /** The qualities that the link has, with the size of the download in each one. */
   qualities: Quality[];
-  /** The file types this link can give without converting anything. */
+  /** The file types that can hold this picture and this sound. */
   containers: Choice["container"][];
   /** The yt-dlp command, one argument per item. */
   command: string[];
@@ -240,7 +240,7 @@ export type Job = {
   /** Seconds left. */
   left: number | null;
   trouble: Trouble | null;
-  /** Seconds since 1970 when it tries again by itself. */
+  /** When the app tries again, in seconds since 1970. */
   retryAt: number | null;
   files: string[];
   /** How much of a conversion is done, from 0 to 1. */
@@ -248,12 +248,12 @@ export type Job = {
   list: InList | null;
   /** It waits until this moment, in seconds since 1970. */
   startAt: number | null;
-  /** The channel or list that brought it, when you follow one. */
+  /** The followed channel or list that it comes from, if any. */
   follow: string | null;
 };
 
-/** What a start can say about when a download goes. */
-export type Origin = { startAt?: number; paused?: boolean; /** The channel or list that you follow, when it comes from one. */ follow?: string };
+/** When to start a download, and the followed list or channel that it comes from. */
+export type Origin = { startAt?: number; paused?: boolean; follow?: string };
 
 /** One of the videos that you chose in a list. */
 export type Picked = { entry: Entry; place: number; own: Partial<Choice> };
@@ -273,7 +273,7 @@ export type Rules = {
   perDay: number | null;
 };
 
-/** A channel or a list that the app looks at by itself. */
+/** A channel or a list that you follow. */
 export type Follow = {
   id: string;
   kind: List["kind"];
@@ -282,13 +282,13 @@ export type Follow = {
   thumbnail: string | null;
   choice: Choice;
   rules: Rules;
-  /** How much to keep. Null keeps it all. */
+  /** How many videos to keep, or for how many days. Null means no limit. */
   keep: { count: number | null; days: number | null };
   paused: boolean;
   /** Doesn't tell you when one of its downloads finishes. */
   quiet: boolean;
   begun: boolean;
-  /** Seconds since 1970 of the last look. */
+  /** When the app last checked it, in seconds since 1970. */
   checked: number;
   today: number;
   counted: string;
@@ -314,11 +314,11 @@ export type Item = {
   finished: number;
   /** The file isn't where it was saved. */
   missing: boolean;
-  /** The same for two downloads of the same video. */
+  /** A key that two downloads of the same video share. */
   key: string;
   follow: string | null;
   published: string | null;
-  /** The cleaning of a channel leaves it alone. */
+  /** The channel's cleanup doesn't delete it. */
   protected: boolean;
   /** The site doesn't have it any more. */
   gone: boolean;
@@ -377,10 +377,10 @@ export type Settings = {
   plugins: string | null;
   /** Hours of the day when it can download, like 1 and 7. */
   hours: [number, number] | null;
-  /** Hours between one look at what you follow and the next. */
+  /** How often to check what you follow, in hours. */
   followEvery: number;
   notices: Notice[];
-  /** Where it leaves a copy of the settings each time they change. */
+  /** The folder where the app saves a copy of the settings each time they change. */
   backup: string | null;
   language: "system" | "en" | "es";
   menuBar: boolean;
@@ -400,9 +400,9 @@ export type Engine = {
   ffmpeg: string | null;
   /** The version you can go back to. */
   previous: string | null;
-  /** The program for pages with photos, when you have it. */
+  /** The version of gallery-dl, if you have it. */
   gallery: string | null;
-  /** This ffmpeg can draw subtitles on the picture. */
+  /** This ffmpeg can burn in subtitles. */
   burns: boolean;
   trouble: Trouble | null;
 };

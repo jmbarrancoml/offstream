@@ -72,7 +72,7 @@ function Go({ to, icon, note }: { to: Screen; icon: React.ReactNode; note?: numb
   );
 }
 
-/** Shows only while yt-dlp is on its way, or when it couldn't come. */
+/** Shows while the app installs yt-dlp, or when it couldn't install it. */
 function EngineNote() {
   const engine = useApp((state) => state.engine);
   if (engine?.state === "installing")
@@ -85,14 +85,14 @@ function EngineNote() {
   if (engine?.state === "failed" && engine.trouble)
     return (
       <div className="mb-2 hidden px-1.5 text-[0.8125rem] md:block">
-        {/* The button of an engine trouble already installs it again. */}
+        {/* For an "engine" error, the button already installs yt-dlp again. */}
         <TroubleNote trouble={engine.trouble} onRetry={() => engine.trouble?.kind !== "engine" && core.updateEngine()} />
       </div>
     );
   return null;
 }
 
-/** The options of a link that ⌘K finds, also by their name in yt-dlp. */
+/** The options that you can find with ⌘K, also by their name in yt-dlp. */
 const optionCommands: { tab: Tab; label: string; flags: string }[] = [
   { tab: "picture", label: t.quality.label, flags: "--format -f resolution 4K HDR codec --format-sort" },
   { tab: "picture", label: t.details.container, flags: "--merge-output-format --remux-video mp4 mkv" },
@@ -123,7 +123,7 @@ const optionCommands: { tab: Tab; label: string; flags: string }[] = [
 
 function Commands() {
   const [open, setOpen] = useState(false);
-  // Downloads change several times a second, and this list only matters while you see it.
+  // Downloads change several times a second, so it only builds the list while the menu is open.
   const state = useApp((now) => (open ? now : null));
   return <CommandMenu commands={state ? commandsFor(state) : []} open={open} onOpenChange={setOpen} placeholder={t.commands.placeholder} />;
 }
@@ -173,7 +173,7 @@ function useLook() {
   }, [theme]);
 }
 
-/** What you asked for and couldn't be done, like moving to the Trash a file of a disk that isn't there. */
+/** Shows a message when something you asked for fails, like deleting a file on a disk that isn't connected. */
 function useFailures() {
   useEffect(() => {
     const tell = ({ reason }: PromiseRejectionEvent) => {
@@ -185,11 +185,11 @@ function useFailures() {
   }, []);
 }
 
-/** Paste or drop a link on any screen. A text field keeps what you paste in it, except a link in a search box, where nobody looks for one. */
+/** Adds the links that you paste or drop on any screen. Text fields keep what you paste, except for links in a search box. */
 function useLinksFromAnywhere() {
   useEffect(() => {
     const paste = (event: ClipboardEvent) => {
-      // A switch is an input too, and it has nowhere to put a text.
+      // Switches are inputs too, but you can't paste text in them.
       if ((event.target as Element).closest?.("textarea, input:not([type=search], [type=checkbox], [type=radio])")) return;
       if (addLinks(event.clipboardData?.getData("text") ?? "")) event.preventDefault();
     };

@@ -16,7 +16,7 @@ pub fn look_at(program: &Path, url: &str, settings: &Settings, way: &Way) -> Opt
     read(&String::from_utf8_lossy(&output.stdout), url)
 }
 
-/// Reads what `gallery-dl -j` says: a list of messages, and the ones that start with 3 are files.
+/// Reads the output of `gallery-dl -j`, a list of messages. The ones that start with 3 are files.
 fn read(json: &str, url: &str) -> Option<Probe> {
     let messages: Vec<Value> = serde_json::from_str(json).ok()?;
     let files: Vec<&Value> = messages.iter().filter(|one| one[0] == 3).collect();
@@ -37,7 +37,7 @@ fn read(json: &str, url: &str) -> Option<Probe> {
     })
 }
 
-/// Downloads them into `work` and gives them in their order.
+/// Downloads the photos to `work` and returns them in order.
 pub fn download(program: &Path, job: &Job, settings: &Settings, way: &Way, work: &Path, links: &Links) -> Result<Vec<PathBuf>, Trouble> {
     let total = job.probe.photos.unwrap_or(1).max(1);
     let mut done: Vec<PathBuf> = vec![];
@@ -45,7 +45,7 @@ pub fn download(program: &Path, job: &Job, settings: &Settings, way: &Way, work:
     command.args(args::to_gallery(&job.probe.url, settings, way, &["-D", &work.to_string_lossy()]));
     (links.progress)(Progress { step: Some(Step::Picture), part: Some(0.0), ..Default::default() });
     runner::run(command, None, settings.low_priority, links, |line| {
-        // It says the path of each file, with a mark before the ones that were there already.
+        // It prints the path of each file, with a "#" before the ones that were already there.
         let path = PathBuf::from(line.strip_prefix("# ").unwrap_or(line));
         if path.starts_with(work) && !done.contains(&path) {
             done.push(path);

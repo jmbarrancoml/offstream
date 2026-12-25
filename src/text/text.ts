@@ -7,7 +7,7 @@ type Language = keyof typeof languages;
 
 const KEY = "language";
 
-/** The language to use: the one you chose, or the first of the system that the app speaks. */
+/** The language you chose, or the first of your system's languages that the app has. */
 function current(): Language {
   const chosen = localStorage.getItem(KEY);
   if (chosen && chosen in languages) return chosen as Language;
@@ -18,7 +18,7 @@ export const language = current();
 export const t: Text = languages[language];
 document.documentElement.lang = language;
 
-/** Keeps the language of the settings for the next start, and starts again when it isn't the one on screen. */
+/** Saves the language from the settings. If it isn't the one on screen, it reloads the page. */
 export function chooseLanguage(chosen: Settings["language"]) {
   if ((localStorage.getItem(KEY) ?? "system") === chosen) return;
   localStorage.setItem(KEY, chosen);
@@ -27,7 +27,7 @@ export function chooseLanguage(chosen: Settings["language"]) {
 
 const names = new Intl.DisplayNames([language], { type: "language", languageDisplay: "standard" });
 
-/** "es-419" gives "Spanish (Latin America)". Gives the code when nobody has a name for it. */
+/** "es-419" returns "Spanish (Latin America)". If the code has no name, it returns the code. */
 export function languageName(code: string | null): string {
   if (!code) return t.unknown;
   try {

@@ -1,4 +1,4 @@
-//! Passwords. On a Mac they live in the Keychain, and elsewhere in a file that only you can read.
+//! Saves passwords in the Keychain on a Mac, and on other systems in a file. On Linux only your user can read that file.
 
 use std::path::Path;
 

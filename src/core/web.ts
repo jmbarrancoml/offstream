@@ -1,22 +1,22 @@
 import { api, type Way } from "@/core/api";
 import type { Item } from "@/core/types";
 
-// The window in a browser: on a phone, or in front of a server. `src-tauri/core/src/door.rs` answers it.
+// Connects the window to the core from a browser, on a phone or with a server. The other side is `src-tauri/core/src/door.rs`.
 
 const KEY = "key";
 
-/** The key comes after the "#" of the address the first time, and then this browser keeps it. */
+/** The first time, the key comes in the address, after the "#". The browser saves it for the next times. */
 export function findKey(): string | null {
   const given = new URLSearchParams(location.hash.slice(1)).get("key");
   if (given) {
     localStorage.setItem(KEY, given);
-    // Out of the address, so nobody copies it by accident.
+    // Takes the key out of the address, so you don't share it by accident.
     history.replaceState(null, "", location.pathname);
   }
   return given ?? localStorage.getItem(KEY);
 }
 
-/** Keeps a key that you wrote, or a whole address with its key. */
+/** Saves the key that you typed. It can also be the whole address with the key in it. */
 export function saveKey(text: string) {
   localStorage.setItem(KEY, text.split("key=").pop()!.trim());
   location.reload();
@@ -26,7 +26,7 @@ type News = { at: number } & Record<string, unknown>;
 
 export function web(key: string) {
   const headers = { Authorization: `Bearer ${key}` };
-  /** The key that players use. It opens files and nothing else. */
+  /** The files key, for players. It opens files and podcasts, and can't change anything. */
   let files = "";
 
   async function send(path: string, init?: RequestInit) {
@@ -45,7 +45,7 @@ export function web(key: string) {
   const last: Record<string, unknown> = {};
   const ears = new Map<string, Set<(value: never) => void>>();
 
-  /** Asks what is new, again and again. The answer waits on the other side until there is something. */
+  /** Asks the server for changes in a loop. The server doesn't answer until there is one. */
   async function listenForever() {
     for (let at = 0; ; ) {
       try {
@@ -57,7 +57,7 @@ export function web(key: string) {
           ears.get(topic)?.forEach((tell) => tell(value as never));
         }
       } catch {
-        // The computer sleeps or the network went away. It asks for everything again when they come back.
+        // The computer is asleep or the network is down. When they're back, it asks for everything again.
         at = 0;
         await new Promise((resolve) => setTimeout(resolve, 2000));
       }
@@ -67,7 +67,7 @@ export function web(key: string) {
 
   const idOf = (path: string) => (last.library as Item[] | undefined)?.find((item) => item.path === path)?.id;
   const ending = (path: string) => path.slice(path.lastIndexOf(".") + 1);
-  /** Players look at the ending of an address to know what comes. */
+  /** The address includes the extension, because players use it to tell the type of file. */
   const file = (path: string) => {
     const id = idOf(path);
     if (!id) throw new Error("The file isn't in the library");
@@ -118,7 +118,7 @@ export function web(key: string) {
       clipboard: () => navigator.clipboard?.readText().catch(() => null) ?? Promise.resolve(null),
       onGo: () => () => {},
       onAdded: () => () => {},
-      // A page can't look inside another one. Only the app on the computer can.
+      // A web page can't look inside another one, so this only works in the app.
       openFinder: async () => {},
       closeFinder: async () => {},
       onFound: () => () => {},

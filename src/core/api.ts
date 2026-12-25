@@ -2,20 +2,20 @@ import type { Core } from "@/core/core";
 import type { Item, Ready } from "@/core/types";
 import { t } from "@/text/text";
 
-/** The way to the core: Tauri inside the app, HTTP from a phone or a server. */
+/** How the window talks to the core: through Tauri in the app, and over HTTP in a browser. */
 export type Way = {
-  /** Asks for something of `src-tauri/core/src/api.rs` by its name. */
+  /** Calls a function in `src-tauri/core/src/api.rs` by its name. */
   ask<T>(name: string, args?: Record<string, unknown>): Promise<T>;
-  /** Tells the value of a topic now and each time it changes. */
+  /** Calls `tell` with the value of a topic, now and each time it changes. */
   hear<T>(topic: string): (tell: (value: T) => void) => () => void;
-  /** Asks for a text file. Null when you close the question. */
+  /** Asks you for a text file. Null if you cancel. */
   pickText(): Promise<string | null>;
   saveText(name: string, text: string): Promise<void>;
-  /** The address of the cover of a file. */
+  /** The address of an item's cover. */
   cover(item: Item): string | null;
 };
 
-/** What depends on the place where the window runs. */
+/** The calls that the app and a browser do in different ways. */
 type Local = Pick<Core, "local" | "play" | "open" | "reveal" | "openLink" | "remoteAddress" | "feedAddress" | "pickFolder" | "pickFile" | "clipboard" | "onGo" | "onAdded" | "openFinder" | "closeFinder" | "onFound">;
 
 export function api({ ask, hear, pickText, saveText, cover }: Way, local: Local): Core {
@@ -24,7 +24,7 @@ export function api({ ask, hear, pickText, saveText, cover }: Way, local: Local)
     (...values: unknown[]) =>
       ask<T>(name, Object.fromEntries(keys.map((key, i) => [key, values[i]])));
 
-  /** Asks for a file and gives its text to the core. */
+  /** Asks you for a file and sends its text to the core. */
   const withFile = async <T>(use: (text: string) => Promise<T>) => {
     const text = await pickText();
     return text === null ? null : use(text);

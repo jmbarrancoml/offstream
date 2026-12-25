@@ -1,7 +1,7 @@
-/** The field in the toolbar has the keyboard most of the time, so its focus is a thin ring. */
+/** The field in the toolbar has the focus most of the time, so its ring is thin. */
 export const toolbarField = "h-10 rounded-xl has-[input:focus-visible]:border-foreground/45 has-[input:focus-visible]:ring-ring/10 [&_input::-webkit-search-cancel-button]:hidden";
 
-/** The top of each screen. You can move the window by it. */
+/** The top of each screen. You can drag it to move the window. */
 export function Toolbar({ children }: { children: React.ReactNode }) {
   return (
     <header data-tauri-drag-region className="flex h-16 shrink-0 items-center px-6">

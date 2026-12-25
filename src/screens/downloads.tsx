@@ -28,7 +28,7 @@ export function Downloads() {
   const done = of("done");
   const running = active.some((job) => job.state === "running");
   const speed = active.reduce((total, job) => total + (job.speed ?? 0), 0);
-  // What is left of the ones whose size is known, at the speed of now.
+  // The time left at the current speed. It only counts the downloads whose size is known.
   const rest = [...active, ...waiting].reduce((total, job) => total + Math.max(0, (job.total ?? 0) - job.bytes), 0);
   const time = speed > 0 && rest > 0 ? wait(rest / speed) : null;
 
@@ -102,12 +102,12 @@ function LinkField() {
   const typed = text.trim();
   const isLink = linksIn(typed).length > 0;
 
-  // After pasting anywhere, Enter downloads, because the keyboard is here.
+  // When you paste a link, the focus moves to the field, so Enter downloads it.
   useEffect(() => {
     if (count) field.current?.focus();
   }, [count]);
 
-  /** Takes the links of a text, or looks for its words. */
+  /** Adds the links in a text. If it has none, it searches for the text. */
   function add(value: string) {
     if (!addLinks(value)) look(value);
     setText("");
@@ -161,7 +161,7 @@ function LinkField() {
   );
 }
 
-/** What you do now and then: a file with links, the private mode and going to sleep at the end. */
+/** The menu of the field: open a file with links, private mode, and sleep when the downloads finish. */
 function More() {
   const hidden = useApp((state) => state.private);
   const sleepy = useApp((state) => state.sleepy);
@@ -228,7 +228,7 @@ function Group({ title, note, jobs, action, sortable }: GroupProps) {
     if (target && at + by < jobs.length) void core.move(jobs[at].id, target);
   }
 
-  /** With ⌘ you add one, and with Shift all the ones up to it. */
+  /** ⌘ adds one row to the selection, and Shift adds all the rows up to it. */
   function press(event: React.MouseEvent, at: number) {
     if ((event.target as Element).closest("button, a, input, summary")) return;
     const { id } = jobs[at];

@@ -8,7 +8,7 @@ import { ownClipboard } from "./asked";
 import { Server, expect, test } from "./real";
 import { paste } from "./scenes";
 
-// What a person does, from the button to the file on the disk. The other tests of the interface use a pretend core.
+// Tests the page with the real core, from the button to the file on the disk. The other interface tests use a fake core.
 
 const at = (name: string) => `https://fake.test/${name}`;
 const jobs = (page: Page, group: string) => page.getByRole("region", { name: group }).getByRole("listitem");
@@ -27,7 +27,7 @@ test("a link ends in a file and in the library", async ({ entered: page, server 
   expect(server.files()).toEqual(["film.en.srt", "film.mp4"]);
   await go(page, "Library");
   await expect(saved(page, "film")).toBeVisible();
-  // It is still there for whoever comes later.
+  // It's still there after a reload.
   await page.reload();
   await go(page, "Library");
   await expect(saved(page, "film")).toBeVisible();
@@ -81,7 +81,7 @@ test("a delete can be undone, and then it goes to the Trash", async ({ entered: 
   await film.getByRole("button", { name: "Undo" }).click();
   expect(server.files()).toContain("film.mp4");
   await film.getByRole("button", { name: /^(Delete|Remove)/ }).click();
-  // The time to undo stops while you point at the row.
+  // The countdown to undo stops while the pointer is on the row.
   await page.mouse.move(0, 0);
   await expect.poll(() => server.trashed(), { timeout: 15_000 }).toEqual(["film.en.srt", "film.mp4"]);
   await expect(film).toHaveCount(0);
@@ -107,14 +107,14 @@ test("the settings and the queue survive a restart", async ({ entered: page, ser
   await expect(jobs(page, "Downloading")).toContainText("400 bytes of 1 KB");
   await server.stop();
   await server.start();
-  // The page notices that the server is back without anyone touching it.
+  // The page connects again on its own when the server is back.
   await expect.poll(async () => (await server.ask<Job[]>("get_jobs"))[0]?.state, { timeout: 15_000 }).toBe("done");
   await expect(jobs(page, "Finished")).toContainText("long", { timeout: 15_000 });
   await go(page, "Settings");
   await expect(page.getByRole("switch", { name: "Leave emojis out of names" })).toBeChecked();
 });
 
-/** Follows the list "Films", which brings its three videos, and goes to see it. */
+/** Follows the list "Films", downloads its three videos and opens Following. */
 async function followFilms(page: Page) {
   await page.locator("nav").waitFor();
   await paste(page, at("list"));
@@ -155,13 +155,13 @@ test("a phone can take the file with it", async ({ entered: page, server }) => {
   expect(existsSync(join(server.videos, "film.mp4"))).toBe(true);
 });
 
-/** Presses something that saves a file, and gives its name and what it says. */
+/** Clicks something that saves a file, and returns the file's name and text. */
 async function takes(page: Page, act: () => Promise<unknown>) {
   const [taken] = await Promise.all([page.waitForEvent("download"), act()]);
   return [taken.suggestedFilename(), readFileSync(await taken.path(), "utf8")];
 }
 
-/** Presses something that asks for a file, and gives it one with this text. */
+/** Clicks something that asks for a file, and chooses one with this text. */
 async function gives(page: Page, name: string, text: string, act: () => Promise<unknown>) {
   const [asked] = await Promise.all([page.waitForEvent("filechooser"), act()]);
   await asked.setFiles({ name, mimeType: "text/plain", buffer: Buffer.from(text) });
@@ -233,16 +233,16 @@ test("a phone plays what it finds, and opens it outside", async ({ page, server,
   await page.getByRole("button", { name: t.player.play("film") }).click();
   expect((await played).ok()).toBe(true);
   const player = page.getByRole("dialog");
-  // Five letters aren't a video, and the player says so.
+  // The fake video is a text of five letters, so the player shows an error.
   await expect(player).toContainText(t.player.cant);
   const outside = context.waitForEvent("request", (asked) => asked.url().includes(`/file/${id}.mp4`) && asked.isNavigationRequest());
   await player.getByText(t.player.outside).last().click();
-  // The address has the key of the files, and never the one that opens the app.
+  // The address has the files key, and not the main one.
   expect((await outside).url()).not.toContain(server.key);
 });
 
 test("a podcast app gets its address, also without https", async ({ page, server }) => {
-  // A phone opens the page with http, and there the browser gives no clipboard.
+  // A phone opens the page over http, where browsers don't have the clipboard.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
     document.execCommand = () => Boolean(Object.assign(window, { copied: (document.activeElement as HTMLTextAreaElement).value }));
@@ -271,8 +271,8 @@ test("two pages see the same thing at the same time", async ({ entered: page, se
   await expect(saved(other, "Mine")).toBeVisible();
 });
 
-test("the pretend core behaves like the real one", async ({ server }) => {
-  // What a server or a computer decides for itself.
+test("the fake core behaves like the real one", async ({ server }) => {
+  // These settings depend on the computer, so it doesn't compare them.
   const own = { folder: "", remote: null, recipes: [], ownYtdlp: null, ownFfmpeg: null, browser: "" };
   expect({ ...pretended, ...own }).toEqual({ ...(await server.ask<Settings>("get_settings")), ...own });
   expect((await server.ask<Engine>("get_engine")).state).toBe("ready");
@@ -284,7 +284,7 @@ test("the pretend core behaves like the real one", async ({ server }) => {
     const mine = plan(bunny, choice);
     const short = (one: Plan) => ({ picture: one.picture?.format, sounds: one.sounds.map((sound) => sound.format), ext: one.ext, out: one.out, qualities: one.qualities.map(({ height, fps }) => [height, fps]) });
     expect(short(mine), JSON.stringify(change)).toEqual(short(real));
-    // The pretend one doesn't work out what a conversion weighs.
+    // The fake core doesn't calculate the size of a conversion.
     if (!change.soundFormat && !change.target) expect(Math.abs((mine.bytes ?? 0) / (real.bytes ?? 0) - 1), `the size of ${JSON.stringify(change)}`).toBeLessThan(0.01);
   }
 });

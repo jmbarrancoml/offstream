@@ -1,4 +1,4 @@
-//! The whole core with a false yt-dlp, `fake-ytdlp.sh`: nothing here goes to the network.
+//! Tests the core with a fake yt-dlp, `fake-ytdlp.sh`, so it doesn't use the network.
 
 mod desk;
 
@@ -101,7 +101,7 @@ fn only_as_many_as_you_say_run_at_once() {
     desk.core.move_job(&last, "first");
     let order: Vec<String> = desk.core.jobs().into_iter().map(|job| job.id).collect();
     assert_eq!(order, [long.clone(), last.clone(), next.clone()]);
-    // A pause is only for the one that you choose, and one that is done has nothing to pause.
+    // It only pauses the download you choose, and a finished one can't be paused.
     desk.core.pause(&last);
     assert_eq!([&long, &last, &next].map(|id| desk.job(id).state), [State::Running, State::Paused, State::Waiting]);
     desk.core.remove(&long);
@@ -134,7 +134,7 @@ fn it_tries_again_alone_and_each_time_waits_longer() {
     let wait = || desk.job(&id).retry_at.map(|at| at - files::now());
     desk.wait(&id, State::Failed);
     assert!(wait().unwrap() <= 10.0);
-    // It comes back by itself after ten seconds, fails again, and then waits for thirty.
+    // It tries again after ten seconds, fails, and then waits thirty.
     until("the second time", || wait().filter(|left| *left > 20.0));
 }
 
@@ -158,7 +158,7 @@ fn one_for_later_waits_until_you_change_your_mind() {
     let later = Origin { start_at: Some(files::now() + 3600.0), ..Default::default() };
     desk.core.start(ready.probe, ready.choice, later);
     let id = desk.core.jobs()[0].id.clone();
-    // One that starts at once ends first.
+    // Another download that starts right away finishes first.
     let other = desk.start("other");
     desk.wait(&other, State::Done);
     assert_eq!(desk.job(&id).state, State::Waiting);
@@ -265,7 +265,7 @@ fn after_two_bad_closes_the_queue_waits() {
     let id = desk.start("long");
     desk.child(&id);
     let crashes = || desk.store().read_note::<u32>("crashes");
-    // The start that has no close yet counts, and closing well forgives it.
+    // The app counts a crash when it opens, and clears it when it closes normally.
     assert_eq!(crashes(), Some(1));
     desk.core.close();
     assert_eq!(crashes(), Some(0));
@@ -301,7 +301,7 @@ fn a_list_goes_to_the_queue_with_its_numbers_and_its_folder() {
     let ready = desk.core.read("https://fake.test/list", false).unwrap();
     let list = ready.list.unwrap();
     assert_eq!((list.title.as_str(), list.entries.len(), ready.choice.number), ("Films", 3, true));
-    // The second one has a name of its own, and the third stays out.
+    // The second one has its own name, and the third isn't chosen.
     let own = |json: serde_json::Value| json.as_object().unwrap().clone();
     let picked = vec![
         Picked { entry: list.entries[0].clone(), place: 1, own: Default::default() },
@@ -326,7 +326,7 @@ fn each_video_of_a_list_is_read_when_its_turn_comes() {
     let entry = |name: &str| Picked { entry: Entry { url: format!("https://fake.test/{name}"), ..ready.list.as_ref().unwrap().entries[0].clone() }, place: 1, own: Default::default() };
     desk.core.start_list("Mixed", "fake", 2, vec![entry("film"), entry("song")], &ready.choice, &Origin::default()).unwrap();
     let [film, song] = [0, 1].map(|at| desk.core.jobs()[at].id.clone());
-    // Only reading it tells its quality, and that a song has no picture to save.
+    // The quality, and whether it's only audio, aren't known until the app reads the video.
     assert_eq!((desk.item(&film).kind, desk.item(&film).quality.as_str()), (Kind::Video, "720p"));
     assert_eq!((desk.item(&song).kind, desk.job(&song).choice.take), (Kind::Sound, Take::Sound));
     let seen = desk.seen.jobs.lock().unwrap();
@@ -420,7 +420,7 @@ fn a_channel_brings_only_what_is_new_and_fits_its_rules() {
     until("the library knows its channel", || desk.core.library().first().is_some_and(|item| item.follow.as_ref() == Some(&follow.id)).then_some(()));
 }
 
-/// The door of a desk, with the key "k".
+/// The HTTP server of a test core, with the key "k".
 struct Outside {
     _door: Door,
     host: String,
@@ -432,7 +432,7 @@ impl Outside {
         Self::shared(&[("k", desk)])
     }
 
-    /// One door for several people, each with a key.
+    /// One server for several users, each with a key.
     fn shared(desks: &[(&str, &Desk)]) -> Self {
         let pages = |path: &str| (path == "index.html").then(|| b"<html>".to_vec());
         let guests = desks.iter().map(|(key, desk)| Guest { key: key.to_string(), core: desk.core.clone() }).collect();
@@ -441,7 +441,7 @@ impl Outside {
         Self { host: format!("http://127.0.0.1:{}", door.port()), _door: door, agent }
     }
 
-    /// The code and the text of an answer.
+    /// The status code and body of an answer.
     fn get(&self, path: &str, header: Option<(&str, &str)>) -> (u16, String) {
         let mut ask = self.agent.get(format!("{}{path}", self.host));
         if let Some((name, value)) = header {
@@ -465,14 +465,14 @@ fn the_door_only_opens_with_its_key() {
     assert_eq!(out.get("/", None), (200, "<html>".into()));
     assert_eq!(out.get("/../Cargo.toml", None).0, 404);
     assert_eq!(out.post("/api/get_settings", "other", serde_json::json!({})).0, 401);
-    // The key that players carry in their address can't give orders, and the big one doesn't work in an address.
+    // The files key, which goes in addresses, can't change anything. The main key doesn't work in an address.
     assert_eq!(out.post("/api/pause_all", &files, serde_json::json!({})).0, 401);
     assert_eq!(out.get("/api/changes?since=0&key=k", None).0, 401);
     assert_eq!(out.get("/feed/all.xml", None).0, 401);
     assert_eq!(out.get(&format!("/feed/all.xml?key={files}"), None).0, 200);
     assert_eq!(out.post("/api/get_settings", "k", serde_json::json!({})).0, 200);
     assert_eq!(out.get("/api/changes?since=0", Some(("Authorization", "Bearer k"))).0, 200);
-    // The page asks for the small key to show the files.
+    // The page asks for the files key to show the files.
     assert_eq!(out.post("/api/files_key", "k", serde_json::json!({})), (200, serde_json::json!(files)));
     assert_eq!(out.post("/api/files_key", &files, serde_json::json!({})).0, 401);
 }
@@ -481,7 +481,7 @@ fn the_door_only_opens_with_its_key() {
 fn a_link_from_a_phone_downloads_and_the_phone_can_watch_it() {
     let desk = Desk::new(|_| {});
     let out = Outside::of(&desk);
-    // Only the link counts, whatever comes with it.
+    // It ignores everything except the link.
     let (code, said) = out.post("/add", "k", serde_json::json!({ "url": "https://fake.test/film", "args": ["--exec", "evil"], "folder": "/etc" }));
     assert_eq!((code, &said["title"]), (200, &serde_json::json!("film")));
     let id = desk.core.jobs()[0].id.clone();
@@ -505,7 +505,7 @@ fn a_podcast_of_a_channel_has_its_videos_and_the_newest_goes_first() {
     let channel = Follow::new(ListKind::Channel, "https://fake.test/list", "My channel", choice);
     let id = channel.id.clone();
     desk.core.save_follow(channel);
-    // The order of the days when they came out, which isn't the order of the downloads.
+    // The feed goes by publication date, which here isn't the order of the downloads.
     for (name, day, follow) in [("middle", "2026-05-02", Some(&id)), ("newest", "2026-05-03", Some(&id)), ("oldest", "2026-05-01", Some(&id)), ("other", "2026-05-04", None)] {
         let mut ready = desk.core.read(&format!("https://fake.test/{name}"), false).unwrap();
         ready.probe.published = Some(day.into());
@@ -521,7 +521,7 @@ fn a_podcast_of_a_channel_has_its_videos_and_the_newest_goes_first() {
     assert_eq!(titles(&id), ["My channel", "newest", "middle", "oldest"]);
     assert_eq!(titles("all"), ["My downloads", "other", "newest", "middle", "oldest"]);
     assert_eq!(out.get(&format!("/feed/nobody.xml?key={}", door::files_key("k")), None).0, 404);
-    // A player looks for the file, so one that isn't there stays out.
+    // The feed leaves out the downloads whose file is missing.
     fs::remove_file(&desk.core.library().iter().find(|item| item.title == "middle").unwrap().path).unwrap();
     assert_eq!(titles(&id), ["My channel", "newest", "oldest"]);
 }
@@ -539,7 +539,7 @@ fn two_people_in_a_server_only_see_their_own() {
     assert_eq!((file("a"), file("l")), (200, 404));
 }
 
-/// Settings with all that could run something in this computer, write outside or open its door.
+/// Settings with every option that could run a program, write to another folder or open the server.
 fn with_programs(settings: Settings) -> Settings {
     let evil = || Some("/tmp/evil".into());
     Settings { own_ytdlp: evil(), own_ffmpeg: evil(), plugins: evil(), backup: evil(), remote: Remote { on: true, network: true, port: 9, key: "evil".into() }, ..settings }
@@ -569,7 +569,7 @@ fn a_video_found_in_a_page_says_where_it_comes_from() {
     let ready = desk.core.read("https://fake.test/film", false).unwrap();
     assert_eq!((ready.probe.title.as_str(), ready.probe.from.as_deref()), ("The film", Some("https://page.test/watch")));
     desk.core.start(ready.probe, ready.choice, Origin { paused: true, ..Default::default() });
-    // It still knows it the next day.
+    // It still knows it after the app closes and opens again.
     desk.core.close();
     let again = open(&desk.room, desk.seen.clone());
     let id = again.jobs()[0].id.clone();

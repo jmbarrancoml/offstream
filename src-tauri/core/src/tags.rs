@@ -1,11 +1,11 @@
-//! Looks up a song in MusicBrainz. It only asks when someone presses the button.
+//! Looks up a song in MusicBrainz, when you click the button.
 
 use crate::lists::encode;
 use crate::types::Tags;
 use serde_json::Value;
 use std::time::Duration;
 
-/// "Artist - Song (Official Video) [4K]" gives the song and, when the title says it, who plays it.
+/// "Artist - Song (Official Video) [4K]" returns the song and the artist, if the title has one.
 fn parts(title: &str) -> (String, Option<String>) {
     let mut depth = 0;
     let bare: String = title
@@ -28,7 +28,7 @@ fn parts(title: &str) -> (String, Option<String>) {
     }
 }
 
-/// A phrase for the search language of MusicBrainz.
+/// Quotes a text for a MusicBrainz search.
 fn phrase(text: &str) -> String {
     format!("\"{}\"", text.replace(['"', '\\'], " "))
 }
@@ -42,7 +42,7 @@ fn read(answer: &Value) -> Option<Tags> {
     Some(Tags { title: text(&song["title"]), artist, album: text(&release["title"]), year, genre: text(&song["tags"][0]["name"]) })
 }
 
-/// Gives None when it has nothing like it.
+/// Returns None when MusicBrainz has no good match.
 pub fn find(title: &str, artist: &str) -> Result<Option<Tags>, String> {
     let (song, said) = parts(title);
     let artist = if artist.trim().is_empty() { said } else { Some(artist.trim().to_string()) };
@@ -68,7 +68,7 @@ mod tests {
     fn splits_the_title_of_a_video() {
         assert_eq!(parts("Nina Simone - Feeling Good (Official Video) [4K]"), ("Feeling Good".into(), Some("Nina Simone".into())));
         assert_eq!(parts("Feeling Good"), ("Feeling Good".into(), None));
-        // With one of the two missing nobody knows which is which.
+        // If only one of the two is left, it could be the song or the artist.
         for half in ["(Live) - Feeling Good", "Nina Simone - (Live)"] {
             assert_eq!(parts(half).1, None, "{half}");
         }

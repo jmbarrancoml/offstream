@@ -47,7 +47,7 @@ impl Core {
         self.add(vec![from(probe, choice, origin)]);
     }
 
-    /// Starts the videos that you chose in a list. Nobody has read them yet, so each one is read when its turn comes.
+    /// Adds the videos that you chose in a list. The app reads each one when its turn comes.
     pub fn start_list(&self, title: &str, site: &str, count: u32, picked: Vec<Picked>, choice: &Choice, origin: &Origin) -> Result<(), String> {
         let job = |one: Picked| {
             let list = (!title.is_empty()).then(|| InList { title: title.into(), place: one.place, count });
@@ -61,7 +61,7 @@ impl Core {
         self.change(|now| now.jobs.extend(jobs));
     }
 
-    /// What to do when the queue ends. It counts once.
+    /// What to do when the queue ends. It applies once.
     pub fn sleep_at_the_end(&self, on: bool) {
         self.now().sleep_at_the_end = on;
     }
@@ -74,18 +74,18 @@ impl Core {
         self.change(|now| pause(now, |_| true));
     }
 
-    /// Goes on with a paused one, or starts now one that waits for its hour.
+    /// Resumes a paused download, or starts a scheduled one now.
     pub fn resume(&self, id: &str) {
         self.change(|now| {
             again(now, |job| job.id == id && matches!(job.state, State::Paused | State::Waiting));
             if let Some(job) = now.jobs.iter_mut().find(|job| job.id == id && job.state == State::Waiting) {
-                // A moment that you chose counts more than the hours of the settings.
+                // The time you chose goes before the allowed hours in the settings.
                 job.start_at = Some(0.0);
             }
         });
     }
 
-    /// Leaves a download for another moment, in seconds since 1970.
+    /// Schedules a download for later, in seconds since 1970.
     pub fn schedule(&self, id: &str, at: f64) {
         self.change(|now| {
             pause(now, |job| job.id == id);
@@ -118,7 +118,7 @@ impl Core {
         Ok(())
     }
 
-    /// Takes a download off the queue. What it had downloaded by halves goes too, and finished files stay.
+    /// Takes a download off the queue and deletes its unfinished files. Finished files stay.
     pub fn remove(&self, id: &str) {
         self.change(|now| {
             if let Some(running) = now.running.get_mut(id) {
@@ -202,11 +202,11 @@ impl Core {
         });
     }
 
-    /// Reads one that came from a list, and puts what it finds in the queue. None when the rules of its channel leave it out.
+    /// Reads a video from a list and updates its download in the queue. Returns None if its channel's rules leave it out.
     fn know(&self, job: Job, tools: &Tools, settings: &Settings) -> Result<Option<Job>, Trouble> {
         let mut found = self.find(&job.probe.url, job.probe.item, Some(1), tools, settings)?;
         if let Found::List(_, List { entries, .. }) = &found {
-            // A search for a song: the first answer is the one.
+            // For a song search, the app takes the first result.
             found = self.find(&entries[0].url, entries[0].item, Some(1), tools, settings)?;
         }
         let Found::Video(probe) = found else { return Err(Trouble::new(TroubleKind::Unsupported, "This link is a list inside another list")) };
@@ -239,7 +239,7 @@ impl Core {
                     None => return Ok(vec![]),
                 }
             }
-            // The limit is for the whole app, so the ones that run share it.
+            // The speed limit is for the whole app, so the running downloads share it.
             let sharing = self.now().running.len().max(1) as u64;
             let links = Links {
                 progress: &|progress| self.progress(&id, progress),
@@ -291,7 +291,7 @@ impl Core {
         now.unseen = true;
     }
 
-    /// Writes down how a download ended.
+    /// Records how a download ended.
     fn settle(&self, job: Job, outcome: Result<Vec<PathBuf>, Trouble>) {
         let id = &job.id;
         let stopped = self.now().running.remove(id).and_then(|running| running.stop);
@@ -307,7 +307,7 @@ impl Core {
                 let tries = *self.now().tries.get(id).unwrap_or(&0);
                 let wait = errors::wait_before(trouble.kind, tries);
                 if trouble.kind == TroubleKind::Blocked && tries == 0 {
-                    // Sites change and yt-dlp catches up in hours, so a new version is the first thing to try.
+                    // Sites change and yt-dlp is often fixed within hours, so the app looks for a new version first.
                     let _ = self.update_engine();
                 }
                 let mut lost = None;
@@ -365,7 +365,7 @@ impl Core {
         let mut finished = None;
         self.change(|now| {
             now.tries.remove(&job.id);
-            // Someone may have taken it off the list while its last file was moving.
+            // You may have removed it while its last file was being moved.
             let Some(job) = now.jobs.iter_mut().find(|one| one.id == job.id) else { return };
             (job.state, job.speed, job.left, job.part, job.trouble) = (State::Done, None, None, None, None);
             (job.bytes, job.total, job.files) = (bytes, Some(bytes), paths);
@@ -393,7 +393,7 @@ impl Core {
         }
     }
 
-    /// Tells Telegram and the others, without making the queue wait for them.
+    /// Sends the messages to Telegram and the other services on another thread, so the queue doesn't wait.
     fn tell_outside(&self, job: &Job, text: &str) {
         let now = self.now();
         let to: Vec<Notice> = now.settings.notices.iter().filter(|notice| !notices::waits(notice, job, &now.jobs)).cloned().collect();
@@ -423,7 +423,7 @@ fn quality(job: &Job, file: &std::path::Path) -> String {
     if name.is_empty() { file.extension().unwrap_or_default().to_string_lossy().to_uppercase() } else { name }
 }
 
-/// The window doesn't need every format of every video four times a second.
+/// A copy of the job without the formats, which the window doesn't need in each update.
 fn for_window(job: &Job) -> Job {
     let probe = &job.probe;
     Job {
@@ -477,7 +477,7 @@ fn take_next(now: &mut Now, time: f64, hour: u8) -> Option<Job> {
     if now.running.len() >= now.settings.parallel.max(1) || time - now.last_start < now.settings.pause as f64 {
         return None;
     }
-    // One that you paused and resumed at once may still be closing its files.
+    // If you pause a download and resume it right away, it may still be closing its files.
     let open = system::is_open(now.settings.hours, hour);
     let its_time = |job: &Job| job.start_at.map_or(open, |at| at <= time);
     let job = now.jobs.iter_mut().find(|job| job.state == State::Waiting && its_time(job) && !now.running.contains_key(&job.id))?;
@@ -507,7 +507,7 @@ mod tests {
         let job = Job { follow: Some("a".into()), files: vec!["b".into()], ..Job::new(probe.clone(), choice::first(&probe, &Settings::default())) };
         let light = Probe { pictures: vec![], sounds: vec![], subtitles: vec![], chapters: vec![], ..probe.clone() };
         assert_eq!(for_window(&job), Job { probe: light.clone(), ..job.clone() });
-        // One from a list knows what the list says, until its turn comes.
+        // A video from a list only has the list's details until its turn comes.
         assert_eq!(Entry::of(&probe).probe(&probe.site), Probe { home: None, strip: None, photos: None, live: Live::No, from: None, ..light });
     }
 
@@ -524,7 +524,7 @@ mod tests {
         let mut now = now(Settings { hours: Some((1, 7)), ..Default::default() }, &[State::Waiting, State::Waiting]);
         now.jobs[1].start_at = Some(500.0);
         assert!(take_next(&mut now, 499.0, 12).is_none());
-        // The moment that you chose for one counts more than the hours for all.
+        // The time you chose for one download goes before the allowed hours.
         assert_eq!(take_next(&mut now, 500.0, 12).unwrap().id, "1");
         assert_eq!(take_next(&mut now, 500.0, 1).unwrap().id, "0");
     }

@@ -1,4 +1,4 @@
-//! Rules that hold for any text, number or choice. The computer makes up hundreds of cases for each one.
+//! Rules that must hold for any text, number or choice. proptest generates 256 cases for each one.
 
 use proptest::prelude::*;
 use proptest::test_runner::FileFailurePersistence;
@@ -8,7 +8,7 @@ use ytdlp_core::srt::{self, Line};
 use ytdlp_core::types::*;
 use ytdlp_core::{choice, files, links, lists, probe};
 
-/// The words that a shell would read, as yt-dlp does with its configuration.
+/// Splits a text into words like a shell, which is how yt-dlp reads its configuration.
 fn shell(text: &str) -> Vec<String> {
     let (mut words, mut word, mut quote, mut open) = (vec![], String::new(), None, false);
     for char in text.chars() {
@@ -57,7 +57,7 @@ fn any_choice() -> impl Strategy<Value = Choice> {
 }
 
 proptest! {
-    // A case that fails stays in `properties.regressions`, and the next runs start with it.
+    // Failed cases are saved in `properties.regressions`, and the next runs start with them.
     #![proptest_config(ProptestConfig { failure_persistence: Some(Box::new(FileFailurePersistence::WithSource("regressions"))), ..Default::default() })]
 
     #[test]
@@ -90,13 +90,13 @@ proptest! {
         let tools = Tools { ytdlp: "yt-dlp".into(), deno: None, ffmpeg: None, gallery: None };
         let plan = choice::plan(&probe, &choice);
         let call = args::to_run(&Job::new(probe.clone(), choice.clone()), &plan, &tools, &Settings::default(), &Way::default(), Path::new("/work"), None);
-        // One link, at the end, and what goes before it are options.
+        // There is one link, at the end, and only options before it.
         prop_assert_eq!(call.iter().filter(|one| *one == "--").count(), 1);
         prop_assert_eq!(&call[call.len() - 2..], ["--".to_string(), probe.url.clone()]);
         let folder = call.iter().rposition(|one| one == "-P").unwrap();
         prop_assert_eq!(&call[folder + 1], "/work");
         prop_assert_eq!(call.iter().filter(|one| *one == "--download-sections").count(), choice.clips.len());
-        // A video never comes silent when the site has sounds.
+        // A video has sound if the site has it.
         if choice.take != Take::Sound {
             prop_assert!(plan.picture.as_ref().is_some_and(|picture| picture.has_sound) || !plan.sounds.is_empty());
         }

@@ -7,7 +7,7 @@ use crate::{args, links};
 pub fn first(probe: &Probe, settings: &Settings) -> Choice {
     let usual = usual(probe, settings);
     let here = |place: &String| links::is_at(&probe.url, place) || probe.home.as_ref().is_some_and(|home| links::is_at(home, place));
-    // The most precise place wins: a channel over its site.
+    // A recipe for a channel goes before one for its site.
     let best = settings.recipes.iter().filter_map(|recipe| Some((recipe.sites.iter().filter(|place| here(place)).map(String::len).max()?, recipe))).max_by_key(|(length, _)| *length);
     best.and_then(|(_, recipe)| with_recipe(&usual, recipe).ok()).unwrap_or(usual)
 }
@@ -130,7 +130,7 @@ fn best_of<'a>(pictures: impl Iterator<Item = &'a Picture>, prefer: Prefer) -> O
     use VideoCodec::*;
     pictures.max_by_key(|one| {
         let fps = one.fps.round() as u64;
-        // Smaller is better for "small", so its size counts backwards. Without a size, the codec decides.
+        // For "small" the size counts in reverse. Without a size, the codec decides.
         let small = one.bytes.map_or(0, |bytes| u64::MAX - bytes);
         match prefer {
             Prefer::Compatible => (u64::from(!one.hdr), order([H264, H265, Av1, Vp9, Other], one.codec), fps),
@@ -151,7 +151,7 @@ fn sounds(probe: &Probe, choice: &Choice, picture: Option<&Picture>) -> Vec<Soun
 
 fn best_sound<'a>(sounds: impl Iterator<Item = &'a Sound>, choice: &Choice, picture: Option<&Picture>) -> Option<&'a Sound> {
     use SoundCodec::*;
-    // The codec that saves converting again. None when it makes no difference.
+    // The codec that doesn't need converting. None when any codec will do.
     let fits = match (choice.take, choice.sound_format, choice.container) {
         (Take::Sound, SoundFormat::M4a, _) => Some(Aac),
         (Take::Sound, SoundFormat::Opus, _) => Some(Opus),
@@ -171,7 +171,7 @@ fn best_sound<'a>(sounds: impl Iterator<Item = &'a Sound>, choice: &Choice, pict
         // Six channels and AC-3 sound wrong or silent on many players.
         let odd = if one.codec == Ac3 || one.channels.is_some_and(|n| n > 2) { -1e5 } else { 0.0 };
         let quality = match choice.prefer {
-            // Below 60 kbps, a small file isn't worth how it sounds.
+            // Audio below 60 kbps sounds too bad, even for a small file.
             Prefer::Small if kbps(one) >= 60.0 => 1000.0 - kbps(one),
             _ => kbps(one) * if one.codec == Opus { 1.3 } else { 1.0 },
         };
@@ -233,7 +233,7 @@ fn share(probe: &Probe, choice: &Choice) -> f64 {
 
 fn bytes(probe: &Probe, choice: &Choice, picture: Option<&Picture>, sounds: &[Sound]) -> Option<u64> {
     let sound: Option<u64> = sounds.iter().map(|one| one.bytes).sum();
-    // A converted sound weighs what its new format says.
+    // The size of converted audio depends on its new format.
     let kbps = match choice.sound_format {
         SoundFormat::Original => None,
         SoundFormat::Mp3 => Some(245.0),
@@ -435,7 +435,7 @@ mod tests {
         let probe = Probe { duration: Some(100.0), sounds: vec![sound(SoundCodec::Aac, 128.0)], ..Probe::light("https://a.com/1", "a") };
         let bytes = |format| with(&probe, |choice| (choice.take, choice.sound_format) = (Take::Sound, format)).bytes;
         assert_eq!([bytes(SoundFormat::Mp3), bytes(SoundFormat::Opus), bytes(SoundFormat::Wav)], [Some(3_062_500), Some(1_600_000), Some(19_200_000)]);
-        // Nobody knows what this one weighs, and zero would be a lie.
+        // The size is unknown, so it isn't zero.
         assert_eq!(bytes(SoundFormat::Original), None);
         assert_eq!(with(&Probe { sounds: vec![], ..probe.clone() }, |choice| choice.take = Take::Sound).bytes, None);
     }

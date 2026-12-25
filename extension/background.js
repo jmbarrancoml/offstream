@@ -17,7 +17,7 @@ chrome.action.onClicked.addListener((tab) => {
   else void say(tab, "!", "This isn't a web page");
 });
 
-/** To the app of another computer if you gave its address, and otherwise to the one on this computer. */
+/** Sends a link to the address saved in the options, or to the app on this computer if there isn't one. */
 async function send(url, tab) {
   const { address = "" } = await chrome.storage.local.get("address");
   const app = readAddress(address);
@@ -35,7 +35,7 @@ async function send(url, tab) {
   }
 }
 
-/** Writes a mark on the button for a while. The whole sentence is in its title. */
+/** Shows a mark on the button for four seconds, with the message in its tooltip. */
 async function say(tab, text, title) {
   const { id: tabId } = tab;
   await Promise.all([

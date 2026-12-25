@@ -38,7 +38,7 @@ export function Accounts({ accounts, onChange }: AccountsProps) {
             variant="ghost"
             size="sm"
             onClick={() => {
-              // An empty password takes it out of the Keychain.
+              // An empty password deletes the saved one from the Keychain.
               void core.savePassword(account.site, "");
               onChange(accounts.filter((one) => one.site !== account.site));
             }}
@@ -121,7 +121,7 @@ export function NewNotice({ onAdd }: { onAdd: (notice: Notice) => void }) {
 
 type RemoteProps = { remote: Settings["remote"]; onChange: (remote: Settings["remote"]) => void };
 
-/** The page that the phone and the browser use. */
+/** The settings of the page for the phone and the browser. */
 export function Remote({ remote, onChange }: RemoteProps) {
   const [address, setAddress] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);

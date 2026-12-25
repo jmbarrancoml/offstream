@@ -6,7 +6,7 @@ import { address } from "@/lib/format";
 import { takeFound } from "@/state";
 import { t } from "@/text/text";
 
-/** Opens a page that yt-dlp can't read, and lists the videos that it loads while you look at it. */
+/** Opens a page that yt-dlp can't read in another window, and lists the videos that the page loads. */
 export function Finder({ id, url }: { id: string; url: string }) {
   const [open, setOpen] = useState(false);
   const [found, setFound] = useState<Found[]>([]);

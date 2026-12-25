@@ -9,7 +9,7 @@ import type { Choice, Entry, List } from "@/core/types";
 import { markAll, markOwn, pickedOf, read, type Draft, type Mark } from "@/state";
 import { t } from "@/text/text";
 
-/** The videos of a list, to choose some and to give one a quality of its own. */
+/** The videos of a list. You can choose which ones to download, and the quality of each one. */
 export function VideoList({ draft, list }: { draft: Draft; list: List }) {
   const { id, marks, reversed } = draft;
   const last = useRef(0);
@@ -18,7 +18,7 @@ export function VideoList({ draft, list }: { draft: Draft; list: List }) {
 
   function press(at: number, shift: boolean) {
     const on = !marks[at].on;
-    // With Shift, all the ones from the last one you pressed do the same.
+    // Shift changes all the videos between this one and the last one you clicked.
     const [from, to] = shift ? [Math.min(at, last.current), Math.max(at, last.current)] : [at, at];
     markAll(id, (place) => (place >= from && place <= to ? on : marks[place].on));
     last.current = at;

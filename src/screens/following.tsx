@@ -18,7 +18,7 @@ import { Word, Words } from "@/sentence/sentence";
 import { go, useApp } from "@/state";
 import { t } from "@/text/text";
 
-/** The channels and lists that the app looks at by itself. */
+/** The channels and lists that you follow. */
 export function Following() {
   const follows = useApp((state) => state.follows);
 
@@ -132,7 +132,7 @@ function Row({ follow }: { follow: Follow }) {
   );
 }
 
-/** Copies the address that a podcast app needs. Without the page for the phone there is none, and Settings turns it on. */
+/** Copies the address for a podcast app. It needs the page for the phone, so if that's off it opens its setting. */
 async function copyFeed(id: string) {
   const address = await core.feedAddress(id);
   if (!address) return go("settings", t.settings.remote);
@@ -142,7 +142,7 @@ async function copyFeed(id: string) {
 
 type EditProps = { follow: Follow; save: (patch: Partial<Follow>) => void };
 
-/** The last Monday, as YYYY-MM-DD in the time of this computer. */
+/** This week's Monday as YYYY-MM-DD, in local time. */
 function thisWeek(): string {
   const date = new Date();
   date.setDate(date.getDate() - ((date.getDay() + 6) % 7));

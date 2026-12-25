@@ -1,28 +1,28 @@
 import { expect, type Page } from "@playwright/test";
 import type {} from "../dev/fixture";
 
-// The pretend core writes down what the window asks for. A test presses one thing and compares: a button that
-// does nothing, or that changes something else, makes it fail.
+// The fake core keeps a list of the calls that the window makes. A test clicks something and checks that list, so it fails if
+// a button does nothing or changes something else.
 
 type Call = Window["asked"][number];
 
-/** What the window has asked for, all of it or only the calls with a name. */
+/** The calls that the window has made, all of them or only the ones with this name. */
 export const asked = (page: Page, name?: string) => page.evaluate((only) => window.asked.filter(([one]) => !only || one === only), name);
 
-/** Presses something and waits for a call. */
+/** Does something and waits for the calls that it should make. */
 export async function asks(page: Page, act: () => Promise<unknown>, ...calls: Call[]) {
   const { length } = await asked(page);
   await act();
   for (const call of calls) await expect.poll(async () => (await asked(page)).slice(length), call[0]).toContainEqual(call);
 }
 
-/** Something to press, and the only thing that has to change with it. */
+/** An action, and the only fields that it should change. */
 export type Step<T> = { does: string; act: (page: Page) => Promise<unknown>; gives: Partial<T> };
 
 const different = <T extends object>(before: T, after: T) =>
   Object.fromEntries(Object.entries(after).filter(([key, value]) => JSON.stringify(value) !== JSON.stringify(before[key as keyof T])));
 
-/** Takes the steps one after another. `call` is what the window asks for with each change, with the new value in the place `at`. */
+/** Runs the steps in order. The window makes the call `call` after each change, with the new value in its argument `at`. */
 export async function walk<T extends object>(page: Page, call: string, at: number, first: T, steps: Step<T>[]) {
   let before = first;
   for (const { does, act, gives } of steps) {
@@ -35,10 +35,10 @@ export async function walk<T extends object>(page: Page, call: string, at: numbe
   }
 }
 
-/** The names of all that some steps change. */
+/** The names of the fields that some steps change. */
 export const touched = <T>(...steps: Step<T>[][]) => [...new Set(steps.flat().flatMap(({ gives }) => Object.keys(gives)))].sort();
 
-/** Gives the page a clipboard of its own, so the tests leave the one of the computer alone. */
+/** Gives the page a fake clipboard, so the tests don't use the computer's. */
 export const ownClipboard = (page: Page, text = "") =>
   page.addInitScript((start) => {
     let kept = start;

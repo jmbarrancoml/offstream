@@ -6,12 +6,12 @@ export type Sample = { title: string; author: string; date: string; quality: str
 
 type TemplateFieldProps = {
   value: string | null;
-  /** What to fill the pieces with in the example. */
+  /** The values for the example. */
   sample: Sample;
   onChange: (value: string | null) => void;
 };
 
-/** How to build the name of a file, with pieces like {title}. It shows how a name would look. */
+/** A field for the template of file names, with pieces like {title}. It shows an example of the result. */
 export function TemplateField({ value, sample, onChange }: TemplateFieldProps) {
   const field = useRef<HTMLInputElement>(null);
   const values = { ...sample, year: sample.date.slice(0, 4), number: "01" };
@@ -22,7 +22,7 @@ export function TemplateField({ value, sample, onChange }: TemplateFieldProps) {
     const text = value ?? "";
     const from = input.selectionStart ?? text.length;
     const before = text.slice(0, from);
-    // Two pieces together need something between them.
+    // It puts " - " between two pieces if there's nothing else there.
     const added = `${before && !/[\s(\[/_-]$/.test(before) ? " - " : ""}{${piece}}`;
     onChange(before + added + text.slice(input.selectionEnd ?? from));
     requestAnimationFrame(() => {

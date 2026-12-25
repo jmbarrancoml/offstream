@@ -1,5 +1,5 @@
 //! A window that opens a page yt-dlp can't read, and tells the app which videos the page loads.
-//! The page is a stranger: it can't call the app, and all it says is an address that you decide whether to use.
+//! The page can't call the app. It can only send the address of a video, and you decide whether to use it.
 
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Url, WebviewUrl, WebviewWindowBuilder};
@@ -11,12 +11,12 @@ const SCHEME: &str = "offstream-found";
 #[derive(Clone, Debug, PartialEq, Serialize)]
 struct Found {
     url: String,
-    /// Where it was. Many sites only give the video to who comes from there.
+    /// The page where it was. Many sites only give the video if you come from that page.
     page: String,
     title: String,
 }
 
-/// Reads the address with which the page says that it found something.
+/// Reads the address that the page opens when it finds a video.
 fn found(url: &Url) -> Option<Found> {
     let value = |name: &str| url.query_pairs().find(|(one, _)| one == name).map(|(_, value)| value.into_owned());
     let (url, page) = (value("url")?, value("page")?);

@@ -1,4 +1,4 @@
-//! Reads what yt-dlp complains about and says what kind of trouble it is.
+//! Turns yt-dlp's error messages into the kinds of trouble that the app can explain.
 
 use crate::types::{Trouble, TroubleKind};
 use TroubleKind::*;
@@ -58,7 +58,7 @@ const KNOWN: &[(&str, TroubleKind)] = &[
     ("sign in", Login),
     ("http error 401", Login),
     ("registered users", Login),
-    // yt-dlp ends with this advice the errors that a session would fix, whatever the site says.
+    // yt-dlp adds this advice to any error that signing in would fix.
     ("use --cookies", Login),
     ("failed to resolve", Offline),
     ("nodename nor servname", Offline),
@@ -140,7 +140,7 @@ mod tests {
     fn stops_trying_after_a_while() {
         let waits = |kind| (0..).map_while(|tries| wait_before(kind, tries)).collect::<Vec<_>>();
         assert_eq!(waits(Offline), [10.0, 30.0, 120.0, 300.0]);
-        // A site that asks for calm gets more of it than one that says no.
+        // The wait is longer when the site asks you to slow down than when it refuses the download.
         assert_eq!(waits(SlowDown), [60.0, 300.0, 900.0]);
         assert_eq!(waits(Blocked), [15.0, 60.0]);
         assert_eq!(waits(Unknown), [15.0, 60.0]);

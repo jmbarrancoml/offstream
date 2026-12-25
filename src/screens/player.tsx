@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { play, useApp } from "@/state";
 import { t } from "@/text/text";
 
-/** Plays a file of the library over the list. Escape or Space closes it. */
+/** Plays a file from the library in a dialog. Escape or Space closes it. */
 export function Player() {
   const item = useApp((state) => state.library.find((one) => one.id === state.playing));
   return item ? <Playing key={item.id} item={item} /> : null;
@@ -40,7 +40,7 @@ function Playing({ item }: { item: Item }) {
     play(null);
   }
 
-  // `onClose` arrives a moment later, and it would close a player that you open in between.
+  // It doesn't wait for `onClose`, which comes later and could close another player that you had just opened.
   function close() {
     dialog.current?.close();
     play(null);
@@ -84,7 +84,7 @@ function Playing({ item }: { item: Item }) {
             </div>
           ) : (
             source && (
-              // The controls of the system bring AirPlay, full screen and picture in picture.
+              // The system's controls include AirPlay, full screen and picture in picture.
               <video
                 ref={video}
                 src={source}
@@ -122,7 +122,7 @@ function Transcript({ lines, now, onGo }: { lines: Line[]; now: number; onGo: (t
   const current = lines.findLast((line) => line.from <= now);
   const list = useRef<HTMLUListElement>(null);
 
-  // It follows the video while nobody searches.
+  // The transcript scrolls with the video, except while you search.
   useEffect(() => {
     if (!query) list.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "center" });
   }, [current, query]);

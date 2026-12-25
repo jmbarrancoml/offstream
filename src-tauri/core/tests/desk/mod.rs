@@ -1,6 +1,6 @@
-//! A whole core in a temporary folder, for the tests that need one. What it would do to your computer stays there too.
+//! A core in a temporary folder for the tests. Anything that it would do to your computer is written there instead.
 
-// Each file of tests uses a part of this.
+// Each test file uses only a part of this.
 #![allow(dead_code)]
 
 use std::fs;
@@ -14,7 +14,7 @@ use ytdlp_core::store::Store;
 use ytdlp_core::types::*;
 use ytdlp_core::{Core, Listener};
 
-/// Stands in for yt-dlp and ffmpeg without going to the network.
+/// A fake yt-dlp and ffmpeg that don't use the network.
 pub const FAKE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fake-ytdlp.sh");
 
 #[derive(Clone, Default)]
@@ -42,7 +42,7 @@ pub struct Desk {
     pub seen: Seen,
 }
 
-/// A folder for all the tests of this program, inside `target`, where `cargo clean` takes what a broken test leaves.
+/// A folder for all the tests of this file. It's inside `target`, so `cargo clean` deletes what a failed test leaves.
 pub fn rooms() -> PathBuf {
     static ONCE: Once = Once::new();
     let rooms = Path::new(env!("CARGO_TARGET_TMPDIR")).join(std::process::id().to_string());
@@ -51,7 +51,7 @@ pub fn rooms() -> PathBuf {
     rooms
 }
 
-/// An empty folder that no other test has.
+/// An empty folder for one test.
 pub fn new_room() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let room = rooms().join(NEXT.fetch_add(1, Ordering::Relaxed).to_string());
@@ -60,7 +60,7 @@ pub fn new_room() -> PathBuf {
     room
 }
 
-/// What the app wanted to do with the computer, one thing in each line. All the tests write in the same list.
+/// What the app wanted to do with the computer, one action per line. All the tests of a file share the list.
 pub fn asked() -> String {
     fs::read_to_string(rooms().join("rehearsal/asked")).unwrap_or_default()
 }
@@ -69,13 +69,13 @@ pub fn open(room: &Path, seen: Seen) -> Arc<Core> {
     Core::open(room.join("data"), seen).unwrap()
 }
 
-/// Leaves the settings in a folder before the core opens it, so it never looks for a yt-dlp to install.
+/// Saves the settings before the core opens the folder, so it doesn't try to install yt-dlp.
 pub fn seed(data: &Path, settings: &Settings) {
     fs::create_dir_all(data).unwrap();
     Store::open(&data.join("app.db")).unwrap().save_settings(settings).unwrap();
 }
 
-/// Leaves the fake programs where the app installs the real ones, as if it had brought them today.
+/// Puts the fake programs where the app installs the real ones, as if it had downloaded them today.
 pub fn install(data: &Path) {
     let engine = data.join("engine");
     for program in ["yt-dlp/2026.01.02", "yt-dlp/2026.01.01"].map(|folder| format!("{folder}/{YTDLP}")).into_iter().chain(["deno/deno", "ffmpeg/ffmpeg"].map(String::from)) {
@@ -166,7 +166,7 @@ impl Drop for Desk {
     }
 }
 
-/// The names of what there is in a folder, in order.
+/// The names of the files in a folder, in order.
 pub fn names(folder: &Path) -> Vec<String> {
     let mut names: Vec<String> = fs::read_dir(folder).into_iter().flatten().flatten().map(|one| one.file_name().to_string_lossy().into()).collect();
     names.sort();
@@ -186,13 +186,13 @@ pub fn until<T>(what: &str, look: impl Fn() -> Option<T>) -> T {
     }
 }
 
-/// What ffprobe says of a file.
+/// The output of ffprobe for a file.
 pub fn about(file: &str) -> serde_json::Value {
     let answer = Command::new("ffprobe").args(["-v", "error", "-show_streams", "-show_format", "-show_chapters", "-of", "json", file]).output().unwrap();
     serde_json::from_slice(&answer.stdout).unwrap()
 }
 
-/// The codecs of a file with their languages, like "h264 aac:eng", and how many seconds it lasts.
+/// The codecs and languages of a file, like "h264 aac:eng", and its length in seconds.
 pub fn look(file: &str) -> (String, f64) {
     let about = about(file);
     let streams = about["streams"].as_array().unwrap().iter().map(|stream| {

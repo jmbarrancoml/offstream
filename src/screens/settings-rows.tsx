@@ -18,9 +18,9 @@ export type SettingRow = {
   section: keyof typeof t.settings.sections;
   label: string;
   hint?: string;
-  /** What it is called in yt-dlp, for the people who search by that. */
+  /** Its name in yt-dlp, to find it in the search. */
   flags?: string;
-  /** The control carries its own label, so the row doesn't write it. */
+  /** The control has its own label, so the row doesn't show one. */
   whole?: boolean;
   /** The control needs the width of the row, so it goes below the label. */
   below?: boolean;
@@ -35,7 +35,7 @@ type Toggle = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }
 /** "a, b" gives ["a", "b"]. */
 const words = (text: string) => text.split(",").map((one) => one.trim()).filter(Boolean);
 
-/** Every setting, once. The screen draws them and the search finds them. */
+/** The list of settings, for the screen and for the search. */
 export function settingRows(settings: Settings, engine: Engine | null): SettingRow[] {
   const set = (patch: Partial<Settings>) => void saveSettings(patch);
   const say = t.settings;
@@ -292,7 +292,7 @@ export function settingRows(settings: Settings, engine: Engine | null): SettingR
     },
 
     { section: "app", flags: "tray", ...onOff("menuBar", say.menuBar) },
-    // Without the two there is no way back to the window.
+    // You can only hide the Dock icon if the menu bar icon is on. Without either, you couldn't open the window again.
     ...(settings.menuBar ? [{ section: "app" as const, ...onOff("dock", say.dock, say.dockHint) }] : []),
     { section: "app", flags: "login startup", ...onOff("atLogin", say.atLogin) },
     { section: "app", flags: "caffeinate sleep", ...onOff("awake", say.awake) },

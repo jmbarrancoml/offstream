@@ -2,7 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { t } from "@/text/text";
 
-/** The first time in a browser, when the address didn't bring its key. */
+/** Asks for the key, when you open the page without it in the address. */
 export function AskKey() {
   async function open(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();

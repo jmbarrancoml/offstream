@@ -5,10 +5,10 @@ import { setCore } from "@/core/core";
 import { AskKey } from "@/screens/ask-key";
 import "@/index.css";
 
-/** Finds what is behind the window. False when it needs a key first. */
+/** Chooses how to talk to the core. Returns false if the page needs a key first. */
 async function findCore() {
   if ("__TAURI_INTERNALS__" in window) setCore((await import("@/core/tauri")).tauri());
-  // While you work on the app, a browser shows it with test data.
+  // In development, the page in a browser uses test data.
   else if (import.meta.env.DEV) setCore((await import("../dev/fixture")).fixture());
   else {
     const { findKey, web } = await import("@/core/web");

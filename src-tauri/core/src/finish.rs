@@ -31,7 +31,7 @@ pub fn join(bench: &Bench, parts: &mut Parts) -> Result<(), Trouble> {
     (bench.links.progress)(Progress { step: Some(Step::Joining), ..Default::default() });
     let work = clips[0].parent().unwrap_or(Path::new("."));
     let ending = format!(".{}", clips[0].extension().unwrap_or_default().to_string_lossy());
-    // The names come from the app, so they have no quotes to take care of.
+    // The app writes these names, so there are no quotes to escape.
     let list: String = clips.iter().map(|path| format!("file '{}'\n", path.file_name().unwrap_or_default().to_string_lossy())).collect();
     fs::write(work.join("clips.txt"), list).map_err(failed)?;
     let whole = work.join(format!("whole{ending}"));
@@ -66,7 +66,7 @@ pub fn join(bench: &Bench, parts: &mut Parts) -> Result<(), Trouble> {
     Ok(())
 }
 
-/// The options of ffmpeg that turn a file into another, and the ending of the result.
+/// The ffmpeg options for a conversion, and the extension of the result.
 #[derive(Debug, PartialEq)]
 struct Recipe {
     options: Vec<String>,
@@ -97,7 +97,7 @@ fn recipe(choice: &Choice, ending: &str, seconds: Option<f64>, burn: Option<&str
         sound.push(format!("atempo={}", choice.tempo));
     }
     if choice.even {
-        // What Spotify and YouTube aim for, more or less.
+        // About the same loudness as Spotify and YouTube.
         sound.push("loudnorm=I=-14:TP=-1.5:LRA=11".into());
     }
 
@@ -109,7 +109,7 @@ fn recipe(choice: &Choice, ending: &str, seconds: Option<f64>, burn: Option<&str
         }
         add(&["-map", "0:a:0"]);
         if matches!(ending, ".mp3" | ".m4a" | ".flac") {
-            // The cover travels as a picture.
+            // ffmpeg treats the cover as a video stream.
             add(&["-map", "0:v?", "-c:v", "copy", "-disposition:v", "attached_pic"]);
         }
         add(&["-af", &sound.join(","), "-c:a"]);
@@ -138,7 +138,7 @@ fn recipe(choice: &Choice, ending: &str, seconds: Option<f64>, burn: Option<&str
             (Target::Editing, _) if cfg!(target_os = "macos") => add(&["-c:v", "prores_videotoolbox", "-profile:v", "standard"]),
             (Target::Editing, _) => add(&["-c:v", "prores_ks", "-profile:v", "2", "-pix_fmt", "yuv422p10le"]),
             (Target::Chat, Some(seconds)) => {
-                // WhatsApp takes videos of up to 16 MB, and the sound needs its part.
+                // WhatsApp takes videos of up to 16 MB, including the audio.
                 let kbps = (15_000.0 * 8.0 / seconds.max(1.0) - 96.0).clamp(120.0, 2500.0) as u32;
                 add(&["-c:v", "libx264", "-preset", "medium", "-pix_fmt", "yuv420p", "-b:v", &format!("{kbps}k"), "-maxrate", &format!("{}k", kbps * 5 / 4), "-bufsize", &format!("{}k", kbps * 2)]);
             }
@@ -163,7 +163,7 @@ fn recipe(choice: &Choice, ending: &str, seconds: Option<f64>, burn: Option<&str
     Some(Recipe { options, ending })
 }
 
-/// The encoder of ffmpeg for the ending of a sound file, with its quality.
+/// The ffmpeg encoder and quality for the extension of an audio file.
 pub fn sound_codec(ending: &str) -> &'static [&'static str] {
     match ending.trim_start_matches('.') {
         "mp3" => &["libmp3lame", "-q:a", "0"],
@@ -185,7 +185,7 @@ pub fn convert(bench: &Bench, parts: &mut Parts) -> Result<(), Trouble> {
         let work = path.parent().unwrap_or(Path::new(".")).to_path_buf();
         let text = files.iter().position(|(_, ending)| burns && ending.ends_with(".srt"));
         if let Some(text) = text {
-            // A plain name, because the filter gives a meaning to colons and quotes.
+            // A simple name, because colons and quotes are special characters in the filter.
             fs::rename(&files[text].0, work.join("burn.srt")).map_err(failed)?;
         }
         let clip = crate::runner::clip_of(name, &choice.clips).map(|clip| clip.to - clip.from);
@@ -220,7 +220,7 @@ pub fn convert(bench: &Bench, parts: &mut Parts) -> Result<(), Trouble> {
 pub fn write_texts(job: &Job, parts: &mut Parts) -> Result<(), Trouble> {
     let Job { probe, choice, .. } = job;
     let wants = |one: Extra| choice.extras.contains(&one);
-    // Subtitles that came for something else: to go inside, to burn or to write the text.
+    // Subtitles that were only downloaded to embed them, burn them in or write the transcript.
     let borrowed = match choice.subtitles.as_ref().filter(|chosen| !chosen.languages.is_empty()) {
         Some(chosen) => chosen.place != Place::Beside,
         None => wants(Extra::Transcript) || wants(Extra::Lyrics),
@@ -295,7 +295,7 @@ fn comments(info: &Value) -> String {
     out
 }
 
-/// The chat of a live video: "0:15 Ana: hello". Each line of the file is a message of YouTube.
+/// The chat of a live video, like "0:15 Ana: hello". Each line of YouTube's file is one message.
 fn chat(lines: &str) -> String {
     let mut out = String::new();
     for line in lines.lines() {
@@ -311,7 +311,7 @@ fn chat(lines: &str) -> String {
     out
 }
 
-/// The card that Plex, Jellyfin and Kodi read next to a video.
+/// The NFO file that Plex, Jellyfin and Kodi read next to a video.
 fn nfo(job: &Job) -> String {
     let Job { probe, list, .. } = job;
     let date = probe.published.as_deref().unwrap_or_default();
@@ -339,7 +339,7 @@ pub mod tests {
     #[test]
     fn a_file_that_needs_nothing_stays_as_it_is() {
         assert_eq!(recipe(&with(|_| {}), ".mp4", Some(10.0), None), None);
-        // Silence only goes away from a sound: in a video, the picture would lose its place.
+        // Silences are only cut from audio files. In a video, the audio would go out of sync.
         assert_eq!(recipe(&with(|choice| choice.no_silence = true), ".mp4", Some(10.0), None), None);
     }
 
@@ -359,7 +359,7 @@ pub mod tests {
             options[at + 1].trim_end_matches('k').parse::<u32>().unwrap()
         };
         assert_eq!((rate(10.0), rate(120.0), rate(4000.0)), (2500, 904, 120));
-        // It also gets smaller, while the others keep their size. The ones that people send start to play before they arrive whole.
+        // Only the one for chats is scaled down. The one for editing is the only one that can't play while it loads.
         let has = |target, what: &str| recipe(&with(|choice| choice.target = target), ".webm", Some(10.0), None).unwrap().options.join(" ").contains(what);
         let targets = [Target::Chat, Target::Anywhere, Target::Editing];
         assert_eq!(targets.map(|target| has(target, "min(1280,iw)")), [true, false, false]);
@@ -372,7 +372,7 @@ pub mod tests {
         assert_eq!(encoders, ["libmp3lame", "libopus", "flac", "pcm_s16le", "aac"]);
     }
 
-    /// A new folder, and in it a program that stands in for ffmpeg: it says that it has two seconds, and leaves the file that somebody asks for at the end.
+    /// A new folder with a fake ffmpeg, which reports two seconds of progress and creates the file named in its last argument.
     pub fn bench() -> (PathBuf, PathBuf) {
         use std::os::unix::fs::PermissionsExt;
         let work = std::env::temp_dir().join(format!("ytdlp-finish-{}", uuid::Uuid::new_v4()));
@@ -383,7 +383,7 @@ pub mod tests {
         (work, ffmpeg)
     }
 
-    /// Runs a step on two clips and gives what the queue hears.
+    /// Runs a step on two clips and returns the progress that the queue receives.
     fn heard(change: impl FnOnce(&mut Choice), step: fn(&Bench, &mut Parts) -> Result<(), Trouble>) -> Vec<Progress> {
         let (work, ffmpeg) = bench();
         let mut parts = Parts::new();
@@ -449,7 +449,7 @@ pub mod tests {
             (named.join(" "), transcript.trim().to_string())
         };
         let spanish = |place| Some(SubtitleChoice { languages: vec!["es".into(), "en".into()], place });
-        // yt-dlp also leaves what the app needs for something else, and that goes away.
+        // yt-dlp also leaves files that the app only needed for another step, and the app deletes them.
         assert_eq!(left(&|choice| choice.extras = vec![Extra::Lyrics]).0, ".mp4 .description.txt .lrc .chat.txt");
         assert_eq!(left(&|choice| choice.extras = vec![Extra::Comments]).0, ".mp4 .en.srt .es.srt .description.txt .comments.txt .chat.txt");
         let (files, text) = left(&|choice| (choice.extras, choice.subtitles) = (vec![Extra::Transcript, Extra::Info], spanish(Place::Inside)));

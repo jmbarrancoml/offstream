@@ -1,10 +1,9 @@
-"""Checks that nothing people asked for gets lost.
+"""Checks that each request has a feature and each feature has a test.
 
 coverage/requests.csv has 2,894 requests from 13 apps, each with the features that answer it.
-coverage/features.csv says in which phase each feature arrived and which tests prove it.
+coverage/features.csv has the phase of each feature and the tests that cover it, or "not yet" if it isn't built.
 
 Usage: python3 scripts/coverage.py
-Fails if a request has no feature, or if a feature has no test. The ones that aren't built say "not yet" there.
 """
 import csv
 import sys
@@ -33,7 +32,7 @@ def main():
         if not codes or any(code not in features for code in codes):
             problems.append(f"{request['id']} has no feature: {request['title']}")
 
-    # Without a phase it isn't a feature, but the reason why a request stays out.
+    # The rows without a phase are reasons to leave a request out.
     planned = [row for row in features.values() if row["phases"]]
     pending = [row for row in planned if row["tests"] == "not yet"]
     built = [row for row in planned if row not in pending]

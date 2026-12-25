@@ -1,10 +1,10 @@
 import { core } from "@/core/core";
 import { t } from "@/text/text";
 
-/** What `core.reveal` does: it shows the file in its folder, or saves it on the phone that asks. */
+/** The label for `core.reveal`, which shows the file in its folder, or saves it if you're on a phone. */
 export const revealLabel = () => (core.local ? t.jobs.show : t.jobs.save);
 
-/** Copies a text. Browsers only give the clipboard to https pages, and a phone opens this one with http. */
+/** Copies a text. Browsers only have the clipboard on https pages, and a phone opens this one over http. */
 export async function copyText(text: string) {
   if (navigator.clipboard) return navigator.clipboard.writeText(text);
   const field = document.createElement("textarea");

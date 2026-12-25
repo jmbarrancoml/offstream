@@ -1,8 +1,8 @@
-//! Cuts subtitles to a clip, because yt-dlp gives the ones of the whole video.
+//! Cuts subtitles to a clip, because yt-dlp saves them for the whole video. It also turns them into text and lyrics.
 
 use crate::types::Clip;
 
-/// What someone says, and when.
+/// One subtitle, with its times in seconds.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
 pub struct Line {
     pub from: f64,
@@ -23,13 +23,13 @@ pub fn write(lines: &[Line]) -> String {
     lines.iter().enumerate().map(|(at, line)| format!("{}\n{} --> {}\n{}\n\n", at + 1, stamp(line.from), stamp(line.to), line.words)).collect()
 }
 
-/// Keeps the lines that sound during the clip and counts their time from its start.
+/// Keeps the subtitles inside the clip, with their times counted from its start.
 pub fn cut(srt: &str, clip: Clip) -> String {
     let inside = lines(srt).into_iter().filter(|line| line.to > clip.from && line.from < clip.to);
     write(&inside.map(|line| Line { from: line.from.max(clip.from) - clip.from, to: line.to.min(clip.to) - clip.from, ..line }).collect::<Vec<_>>())
 }
 
-/// Each sentence once. Automatic subtitles repeat the line before while they write the next.
+/// Removes repeated lines. Automatic subtitles show the previous line again above each new one.
 fn once(lines: &[Line]) -> Vec<(f64, String)> {
     let mut out: Vec<(f64, String)> = vec![];
     for line in lines {
@@ -42,7 +42,7 @@ fn once(lines: &[Line]) -> Vec<(f64, String)> {
     out
 }
 
-/// Takes away the marks of colour and italics.
+/// Removes the tags for colour and italics.
 fn plain(words: &str) -> String {
     let mut out = String::new();
     let mut inside = false;
@@ -57,7 +57,7 @@ fn plain(words: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A text to read, with a new paragraph where nobody speaks for three seconds.
+/// The transcript as plain text. A silence of more than three seconds starts a new paragraph.
 pub fn to_text(lines: &[Line]) -> String {
     let mut out = String::new();
     let mut last = 0.0;
@@ -73,7 +73,7 @@ pub fn to_text(lines: &[Line]) -> String {
     out
 }
 
-/// The lyrics that music players show line by line.
+/// The lyrics as LRC, which music players show line by line.
 pub fn to_lyrics(lines: &[Line], title: &str, artist: Option<&str>) -> String {
     let mut out = format!("[ti:{title}]\n");
     if let Some(artist) = artist {
@@ -86,7 +86,7 @@ pub fn to_lyrics(lines: &[Line], title: &str, artist: Option<&str>) -> String {
     out
 }
 
-/// "00:01:15,400" gives 75.4.
+/// "00:01:15,400" returns 75.4.
 fn seconds(text: &str) -> Option<f64> {
     let clean = text.split_whitespace().next()?.replace(',', ".");
     clean.split(':').try_fold(0.0, |total, part| Some(total * 60.0 + part.parse::<f64>().ok()?))
@@ -103,7 +103,7 @@ mod tests {
 
     #[test]
     fn a_text_says_each_sentence_once() {
-        // This is how the automatic ones of YouTube come.
+        // YouTube's automatic subtitles look like this.
         let srt = "1\n00:00:01,000 --> 00:00:02,000\nhello there\n\n2\n00:00:02,000 --> 00:00:04,000\nhello there\n<i>how are</i> you\n\n3\n00:00:09,000 --> 00:00:10,000\nfine\n";
         assert_eq!(to_text(&lines(srt)), "hello there how are you\n\nfine\n");
         assert_eq!(to_lyrics(&lines(srt), "Hi", Some("Ana")), "[ti:Hi]\n[ar:Ana]\n[00:01.00]hello there\n[00:02.00]how are you\n[00:09.00]fine\n");

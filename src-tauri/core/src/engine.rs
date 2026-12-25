@@ -1,4 +1,4 @@
-//! Gets yt-dlp, Deno and ffmpeg, checks that each file is the one its authors published, tries it, and only then uses it.
+//! Downloads yt-dlp, Deno and ffmpeg, and checks each one against its published checksum and runs it before the app uses it.
 
 use crate::args::Tools;
 use crate::files;
@@ -42,7 +42,7 @@ const FFMPEG: &str = match (MAC, ARM) {
 pub struct Installed {
     pub ytdlp: Option<String>,
     pub previous: Option<String>,
-    /// The version you went back from. The app doesn't bring it again.
+    /// The version you went back from. The app doesn't install it again.
     pub skip: Option<String>,
     pub deno: Option<String>,
     pub ffmpeg: bool,
@@ -60,19 +60,19 @@ pub struct Room {
     folder: PathBuf,
     /// The folders with programs that you already had.
     system: Vec<PathBuf>,
-    /// The sites that publish yt-dlp with Deno, and ffmpeg. The tests put their own.
+    /// The sites to download from: GitHub for yt-dlp and Deno, and another one for ffmpeg. The tests use their own.
     github: String,
     ffmpeg_site: String,
 }
 
 impl Room {
     pub fn new(folder: PathBuf) -> Self {
-        // pipx and uv leave gallery-dl in the folder of the person.
+        // pipx and uv install gallery-dl in the user's home folder.
         let system = SYSTEM.iter().map(PathBuf::from).chain([files::home().join(".local/bin")]).collect();
         Self { system, ..Self::apart(folder) }
     }
 
-    /// One that brings its own programs even when the computer has them.
+    /// A room that downloads its own programs even if the computer has them.
     pub fn apart(folder: PathBuf) -> Self {
         Self { folder, system: vec![], github: GITHUB.into(), ffmpeg_site: FFMPEG_SITE.into() }
     }
@@ -86,7 +86,7 @@ impl Room {
     }
 
     fn save(&self, installed: &Installed) -> io::Result<()> {
-        // Written apart and renamed, so a power cut leaves the old one or the new one.
+        // Written to another file and renamed, so a power cut can't leave it half written.
         let part = self.folder.join("engine.json.part");
         fs::write(&part, serde_json::to_vec_pretty(installed)?)?;
         fs::rename(part, self.folder.join("engine.json"))
@@ -104,7 +104,7 @@ impl Room {
         Some(Tools { ytdlp, deno: ours("deno").or_else(|| self.system("deno")), ffmpeg: Some(own(&settings.own_ffmpeg).or_else(|| self.system("ffmpeg")).or_else(|| ours("ffmpeg"))?), gallery: self.system("gallery-dl") })
     }
 
-    /// Downloads what is missing. `tell` gets how much is done, from 0 to 1.
+    /// Downloads what is missing. `tell` receives the progress, from 0 to 1.
     pub fn install(&self, settings: &Settings, tell: &dyn Fn(f64)) -> Result<(), Trouble> {
         fs::create_dir_all(&self.folder).map_err(broken)?;
         let mut installed = self.installed();
@@ -144,7 +144,7 @@ impl Room {
         Ok(())
     }
 
-    /// Looks for a new yt-dlp and changes to it. Gives true when there was one.
+    /// Looks for a new yt-dlp and installs it. Returns true if there was one.
     pub fn update(&self, channel: Channel) -> Result<bool, Trouble> {
         let mut installed = self.installed();
         let version = self.latest(channel)?;
@@ -163,7 +163,7 @@ impl Room {
         Ok(!same)
     }
 
-    /// Goes back to the yt-dlp from before.
+    /// Goes back to the previous yt-dlp.
     pub fn go_back(&self) -> Result<(), Trouble> {
         let mut installed = self.installed();
         if let Some(previous) = installed.previous.take() {
@@ -174,7 +174,7 @@ impl Room {
         Ok(())
     }
 
-    /// The name of the newest release. The page redirects to it, and that doesn't count for GitHub's API limit.
+    /// The name of the newest release. It comes from the page's redirect, because GitHub's API has a limit.
     fn latest(&self, channel: Channel) -> Result<String, Trouble> {
         let url = resolve(&format!("{}/{}/releases/latest", self.github, repository(channel)))?;
         let version = url.rsplit('/').next().unwrap_or_default();
@@ -270,7 +270,7 @@ fn fetch(url: &str, to: &Path, sum: &str, tell: &dyn Fn(f64)) -> Result<(), Trou
     if real.eq_ignore_ascii_case(sum) { Ok(()) } else { Err(Trouble::new(TroubleKind::Engine, format!("{url} has the checksum {real} and should have {sum}"))) }
 }
 
-/// Saves a small picture. Gives None if it can't: a missing cover stops nothing.
+/// Saves a cover. Returns None if it can't, and the download goes on without it.
 pub fn fetch_cover(url: &str, stem: &Path) -> Option<PathBuf> {
     let mut answer = get(url).ok()?;
     let kind = answer.headers().get("content-type")?.to_str().ok()?.to_string();
@@ -291,13 +291,13 @@ fn broken(error: impl ToString) -> Trouble {
     Trouble::new(kind, detail)
 }
 
-/// Whether an ffmpeg can draw subtitles. The one of Homebrew comes without it.
+/// Whether this ffmpeg can burn in subtitles. Homebrew's can't.
 pub fn burns(ffmpeg: &Path) -> bool {
     let answer = Command::new(ffmpeg).args(["-hide_banner", "-filters"]).output();
     answer.is_ok_and(|answer| String::from_utf8_lossy(&answer.stdout).lines().any(|line| line.split_whitespace().nth(1) == Some("subtitles")))
 }
 
-/// What a program says its version is.
+/// The version that a program prints.
 pub fn version_of(program: &Path) -> Option<String> {
     let flag = if program.ends_with("ffmpeg") { "-version" } else { "--version" };
     let answer = Command::new(program).arg(flag).output().ok().filter(|answer| answer.status.success())?;
@@ -356,7 +356,7 @@ mod tests {
         })
     }
 
-    /// An empty room that asks a site of its own instead of the real ones.
+    /// An empty room that downloads from a test site.
     fn room() -> (Room, Arc<Mutex<World>>) {
         let server = Server::http("127.0.0.1:0").unwrap();
         let host = format!("http://{}", server.server_addr());
@@ -397,7 +397,7 @@ mod tests {
         assert!(room.folder.join("ffmpeg/ffprobe").exists() && now.checked > 0.0);
         let told = told.into_inner().unwrap();
         assert!(told.is_sorted() && told.last() == Some(&1.0) && told.iter().all(|part| (0.0..=1.0).contains(part)), "{told:?}");
-        // Nothing stays from the downloads, and the second time there is nothing to ask.
+        // The zips are gone, and a second install downloads nothing.
         assert!(!fs::read_dir(&room.folder).unwrap().any(|one| one.unwrap().path().extension().is_some_and(|ext| ext == "zip" || ext == "part")));
         world.lock().unwrap().asked.clear();
         room.install(&Settings::default(), &|_| {}).unwrap();
@@ -415,7 +415,7 @@ mod tests {
         assert!(world.lock().unwrap().asked.is_empty());
         let tools = room.tools(&mine).unwrap();
         assert_eq!((tools.ytdlp, tools.ffmpeg), ("/bin/ls".into(), Some("/bin/cat".into())));
-        // You deleted them, and the app brings its own instead of waiting for them.
+        // You deleted your own programs, and the app downloads its own.
         let gone = Settings { own_ytdlp: Some("/nowhere".into()), own_ffmpeg: Some("/nowhere".into()), ..mine };
         assert!(room.tools(&gone).is_none());
         room.install(&gone, &|_| {}).unwrap();
@@ -434,7 +434,7 @@ mod tests {
         let trouble = room.update(Channel::Stable).unwrap_err();
         assert!(trouble.kind == TroubleKind::Engine && trouble.detail.contains("checksum"), "{trouble:?}");
         assert_eq!((versions(&room), room.installed().ytdlp.as_deref()), (vec!["2026.12.20".to_string()], Some("2026.12.20")));
-        // The checksum is right, but the program answers another version.
+        // The checksum is right, but the program prints another version.
         {
             let mut world = world.lock().unwrap();
             (world.says, world.tampered) = ("2020.01.01", false);
@@ -467,7 +467,7 @@ mod tests {
         room.go_back().unwrap();
         let now = room.installed();
         assert_eq!((now.ytdlp.as_deref(), now.previous.as_deref(), now.skip.as_deref()), (Some("2026.12.21"), Some("2026.12.22"), Some("2026.12.22")));
-        // It doesn't bring again the one that you left.
+        // It doesn't install again the version you went back from.
         assert!(!room.update(Channel::Nightly).unwrap());
         assert_eq!(version_of(&room.tools(&Settings { own_ffmpeg: Some("/bin/cat".into()), ..Default::default() }).unwrap().ytdlp).as_deref(), Some("2026.12.21"));
         fs::remove_dir_all(&room.folder).unwrap();

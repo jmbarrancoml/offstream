@@ -15,7 +15,7 @@ const ready = (patch: Partial<Ready> = {}): Ready => ({ probe: { ...bunny, url }
 const entry = (title: string, patch: Partial<Entry> = {}): Entry => ({ url: `https://youtu.be/${title}`, item: null, id: title, title, author: null, duration: 60, thumbnail: null, published: null, kind: "video", closed: false, had: false, ...patch });
 const listOf = (entries: Entry[], kind: List["kind"] = "list"): List => ({ kind, url: "https://www.youtube.com/playlist?list=1", title: "Films", entries, more: false });
 
-/** A new copy of the state, joined to a core that does what the test says. */
+/** A new copy of the state, with a core that the test controls. */
 async function open(parts: Partial<Core>, change: Partial<Settings> = {}) {
   vi.resetModules();
   const { setCore } = await import("@/core/core");

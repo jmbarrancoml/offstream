@@ -19,7 +19,7 @@ pub fn build(app: &AppHandle, say: &Words) -> tauri::Result<Menu<Wry>> {
         .hide_others_with_text(say.hide_others)
         .show_all_with_text(say.show_all)
         .separator()
-        // The one of the system closes without asking.
+        // The system's own item quits without asking.
         .item(&item("quit", &format!("{} {name}", say.quit), "Cmd+Q")?)
         .build()?;
     let edit = SubmenuBuilder::new(app, say.edit)

@@ -13,13 +13,13 @@ export type Mark = { on: boolean; own: Partial<Choice> };
 export type Draft = {
   id: string;
   url: string;
-  /** What to look for, when you wrote words instead of a link. */
+  /** The words to search for, if you typed those instead of a link. */
   words: string | null;
   probe: Probe | null;
   choice: Choice | null;
   plan: Plan | null;
   trouble: Trouble | null;
-  /** You pressed Enter before the link was read. */
+  /** You pressed Enter before the app finished reading the link. */
   armed: boolean;
 
   list: List | null;
@@ -27,7 +27,7 @@ export type Draft = {
   marks: Mark[];
   /** The last video of the list goes first. */
   reversed: boolean;
-  /** Keep taking the new videos of this channel or list. */
+  /** Follow this channel or list, to download its new videos. */
   follow: boolean;
   /** The file, when you already have this video. */
   had: string | null;
@@ -87,7 +87,7 @@ export function useApp<T>(pick: (state: State) => T): T {
   );
 }
 
-/** Joins the window to the core. Gives the function that lets go. */
+/** Connects the window to the core. Returns a function that disconnects it. */
 export function connect(): () => void {
   const stops = [
     core.onJobs((jobs) => set({ jobs })),
@@ -126,18 +126,18 @@ export async function saveSettings(patch: Partial<Settings>) {
   await core.save(settings);
 }
 
-/** Finds the links in what someone pasted. It takes "youtu.be/abc" too. */
+/** Finds the links in a pasted text. They can come without "https://", like "youtu.be/abc". */
 export function linksIn(text: string): string[] {
   const found = text.match(/(?:https?:\/\/|\b(?:[a-z0-9-]+\.)+[a-z]{2,}\/)[^\s"'<>]+/gi) ?? [];
-  // The comma, the full stop or the bracket after a link are of the sentence. A bracket that opens in the link is of the link.
+  // Punctuation after a link belongs to the sentence. A closing bracket stays if the link has an opening one.
   const clean = found.map((link) => link.replace(link.includes("(") ? /[.,;:!?]+$/ : /[.,;:!?)\]]+$/, ""));
   return [...new Set(clean.map((link) => (/^https?:/i.test(link) ? link : `https://${link}`)))];
 }
 
-/** From this many links on, one card with all of them is easier than a card for each one. */
+/** With this many links or more, the app shows one card for all of them. */
 const MANY = 4;
 
-/** Browsers only give `randomUUID` to https pages, and a phone opens this one with http. */
+/** Browsers only have `randomUUID` on https pages, and a phone opens this one over http. */
 const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) => byte.toString(16).padStart(2, "0")).join("");
 
 const blank = (url: string, words: string | null = null): Draft => ({
@@ -159,7 +159,7 @@ const blank = (url: string, words: string | null = null): Draft => ({
 
 const add = (drafts: Draft[]) => set({ screen: "downloads", drafts: [...drafts, ...state.drafts] });
 
-/** Adds the links of a text. Gives how many it found. */
+/** Adds the links in a text and returns how many it found. */
 export function addLinks(text: string): number {
   const links = linksIn(text);
   if (links.length >= MANY) {
@@ -172,7 +172,7 @@ export function addLinks(text: string): number {
   return links.length;
 }
 
-/** Changes a page that nobody could read for a video that was in it. */
+/** Replaces a page that yt-dlp couldn't read with a video that the app found in it. */
 export async function takeFound(id: string, found: Found) {
   await core.cameFrom(found);
   void core.closeFinder();
@@ -180,13 +180,13 @@ export async function takeFound(id: string, found: Found) {
   addLinks(found.url);
 }
 
-/** Shows something that is already read, like a file with links. */
+/** Adds a card for something the app has already read, like a file with links. */
 export function addReady(ready: Ready) {
   const draft = blank(ready.probe.url);
   add([{ ...draft, ...readyParts(ready) }]);
 }
 
-/** Looks for videos with some words. */
+/** Searches for videos. */
 export function look(words: string) {
   const draft = blank(words, words);
   add([draft]);
@@ -200,7 +200,7 @@ function change(id: string, patch: Partial<Draft>) {
 }
 
 function readyParts({ probe, choice, plan, list, had, whole }: Ready): Partial<Draft> {
-  // You pick from a search. From a list you take what you don't have.
+  // Search results start unselected. In a list, the videos you don't have start selected.
   const marks = (list?.entries ?? []).map((entry): Mark => ({ on: list!.kind !== "search" && !entry.had && !entry.closed, own: {} }));
   return { probe, choice, plan, list, had, whole, marks };
 }
@@ -213,7 +213,7 @@ export async function read(id: string, all = false) {
   try {
     const ready = draft.words ? await core.search(draft.words) : await core.read(draft.url, all);
     change(id, readyParts(ready));
-    // The quick mode leaves alone what needs a decision: a list, or a video that you already have.
+    // Quick mode doesn't start a list or a video you already have, because you have to decide first.
     const quick = state.settings?.quick && !ready.list && !ready.had;
     if (draftOf(id)?.armed || quick) download(id);
   } catch (trouble) {
@@ -221,14 +221,14 @@ export async function read(id: string, all = false) {
   }
 }
 
-/** Leaves in the queue a video that hasn't come out yet. */
+/** Queues a video that isn't out yet. */
 export async function waitFor(url: string) {
   const site = new URL(url).hostname.replace(/^www\./, "");
   const probe: Probe = { url, item: null, id: "", site, title: address(url), author: null, home: null, duration: null, thumbnail: null, published: null, live: "upcoming", pictures: [], sounds: [], subtitles: [], chapters: [], strip: null, photos: null, from: null };
   await core.start(probe, await core.withRecipe(probe, null));
 }
 
-/** Changes a single video for the list it belongs to. */
+/** Replaces a video with the list it belongs to. */
 export function takeWhole(id: string) {
   const whole = draftOf(id)?.whole;
   if (!whole) return;
@@ -236,14 +236,14 @@ export function takeWhole(id: string) {
   void read(id);
 }
 
-/** Changes the choice of a draft and works out what it means. */
+/** Changes a draft's choice and gets its new plan. */
 export async function choose(id: string, patch: Partial<Choice>) {
   const draft = draftOf(id);
   if (!draft?.probe || !draft.choice) return;
   const choice = { ...draft.choice, ...patch };
   change(id, { choice });
   const plan = await core.plan(draft.probe, choice);
-  // Someone may have changed something else while the plan was on its way.
+  // If the choice changed again while it waited, this plan is out of date.
   if (draftOf(id)?.choice === choice) change(id, { plan });
 }
 
@@ -256,7 +256,7 @@ export function markAll(id: string, on: (place: number) => boolean) {
   if (draft) change(id, { marks: draft.marks.map((mark, place) => ({ ...mark, on: on(place) })) });
 }
 
-/** Changes what one video of a list has different from the rest. */
+/** Sets the options that only one video of a list has. */
 export function markOwn(id: string, place: number, own: Partial<Choice>) {
   const draft = draftOf(id);
   if (draft) change(id, { marks: draft.marks.with(place, { on: true, own }) });
@@ -266,14 +266,14 @@ export function removeDraft(id: string) {
   set({ drafts: state.drafts.filter((draft) => draft.id !== id), open: state.open?.id === id ? null : state.open });
 }
 
-/** The videos to take, with the number that each one gets. */
+/** The videos to download, each with its number. */
 export function pickedOf({ list, marks, reversed }: Draft): Picked[] {
   const count = list?.entries.length ?? 0;
   const all = (list?.entries ?? []).map((entry, at) => ({ entry, place: reversed ? count - at : at + 1, own: marks[at].own, on: marks[at].on }));
   return (reversed ? all.reverse() : all).filter(({ on }) => on).map(({ entry, place, own }) => ({ entry, place, own }));
 }
 
-/** Starts a draft, or leaves it ready to start when the link is still being read. */
+/** Starts a draft. If the app is still reading the link, it starts when it finishes. */
 export function download(id: string, origin: Origin = {}) {
   const draft = draftOf(id);
   if (!draft || draft.trouble) return;
@@ -283,7 +283,7 @@ export function download(id: string, origin: Origin = {}) {
     const picked = pickedOf(draft);
     if (!picked.length && !draft.follow) return;
     void (async () => {
-      // The videos that you take with a new channel are of the channel too: its podcast has them, and its limits count them.
+      // The videos you download when you start following a channel also count for its podcast and its limits.
       const from = draft.follow ? { ...origin, follow: await core.follow(list.kind, list.url, list.title, choice) } : origin;
       if (picked.length) await core.startList(list.title, probe.site, list.entries.length, picked, choice, from);
     })();
@@ -293,10 +293,10 @@ export function download(id: string, origin: Origin = {}) {
 
 export const downloadAll = () => state.drafts.map((draft) => draft.id).forEach((id) => download(id));
 
-// What belongs to one link or to one moment. A recipe is for the next ones.
+// These only make sense for one link, so a recipe doesn't save them. The folder is checked apart.
 const passing = ["name", "clips", "format", "tags", "recipe", "private", "folder"] satisfies (keyof Choice)[];
 
-/** Puts a recipe on a draft, or takes it off. The name and the parts that you chose stay. */
+/** Applies a recipe to a draft, or removes it. The name, the clips and private mode don't change. */
 export async function applyRecipe(id: string, recipe: string | null) {
   const draft = draftOf(id);
   if (!draft?.probe || !draft.choice) return;
@@ -304,7 +304,7 @@ export async function applyRecipe(id: string, recipe: string | null) {
   await choose(id, { ...(await core.withRecipe(draft.probe, recipe)), name, clips, private: hidden });
 }
 
-/** Saves what a draft has different from the usual, to use it again. */
+/** Saves a recipe with the options of a draft that differ from the default. */
 export async function saveRecipe(id: string, name: string) {
   const draft = draftOf(id);
   if (!draft?.probe || !draft.choice) return;

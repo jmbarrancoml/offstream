@@ -1,4 +1,4 @@
-//! Turns what `yt-dlp -J` says about a link into a `Probe`.
+//! Turns the output of `yt-dlp -J` into a `Probe`.
 
 use crate::types::*;
 use serde_json::Value;
@@ -16,7 +16,7 @@ pub enum Found {
     Elsewhere(String),
 }
 
-/// What a list without videos says. It is an error for a download, and it is normal for a channel that starts today.
+/// The message for a list without videos. It's an error for a download, but not for a new channel that you follow.
 pub const EMPTY: &str = "The list is empty";
 
 /// `most` is how many videos yt-dlp was asked for in each list. Reaching it means that there may be more.
@@ -140,7 +140,7 @@ pub fn parse(json: &str, url: &str) -> Result<Probe, Trouble> {
 fn video(info: &Value, url: &str) -> Result<Probe, Trouble> {
     let formats = info["formats"].as_array().cloned().unwrap_or_else(|| vec![info.clone()]);
     let usable: Vec<&Value> = formats.iter().filter(|format| format["has_drm"] != true).collect();
-    // Without any format it isn't DRM: the site gave nothing, and a warning of yt-dlp says why.
+    // A video without formats isn't DRM. The site gave none, and yt-dlp says why in a warning.
     if usable.is_empty() && !formats.is_empty() {
         return Err(Trouble::new(TroubleKind::Protected, "Every format has DRM"));
     }
@@ -179,7 +179,7 @@ fn text(from: &Value, key: &str) -> Option<String> {
 fn site(info: &Value) -> String {
     match info["extractor_key"].as_str() {
         Some("Youtube") => "YouTube".into(),
-        // "Generic" and "HTML5MediaEmbed" say nothing to a person. The domain does.
+        // For "Generic" and "HTML5MediaEmbed" the app shows the domain, because those names mean nothing to you.
         Some("Generic" | "HTML5MediaEmbed") | None => text(info, "webpage_url_domain").unwrap_or_default(),
         Some(name) => name.into(),
     }
@@ -193,7 +193,7 @@ fn has(format: &Value, codec: &str) -> bool {
     format[codec].as_str().is_some_and(|name| name != "none")
 }
 
-/// Whether it has sound and no picture. X and other sites with streams say that there is no picture and forget the codec of the sound.
+/// Whether a format is audio only. X and other sites with streams say that there is no picture but leave out the audio codec.
 fn is_sound(format: &Value) -> bool {
     !has(format, "vcodec") && (has(format, "acodec") || (format["vcodec"] == "none" && format["acodec"].is_null()))
 }
@@ -202,7 +202,7 @@ fn is_storyboard(format: &Value) -> bool {
     format["protocol"] == "mhtml"
 }
 
-/// The size a site declares, or the one that its bitrate gives.
+/// The size that the site gives, or an estimate from the bitrate.
 fn size(format: &Value, duration: Option<f64>) -> Option<u64> {
     let declared = format["filesize"].as_f64().or(format["filesize_approx"].as_f64());
     let worked_out = || Some(format["tbr"].as_f64()? * 1000.0 / 8.0 * duration?);
@@ -226,7 +226,7 @@ fn quality(format: &Value) -> u32 {
 
 fn pictures(formats: &[&Value], duration: Option<f64>) -> Vec<Picture> {
     let mut best: HashMap<(u32, u64, String, bool, String, bool), Picture> = HashMap::new();
-    // A plain link to a file says nothing about what it holds. Next to formats that do say it, it's one to skip.
+    // A direct link to a file doesn't say its codecs. The app skips it if other formats do.
     let says_nothing = formats.iter().all(|format| !has(format, "vcodec") && !is_sound(format));
     for format in formats {
         let unknown = says_nothing && format["vcodec"].is_null() && !is_storyboard(format);
@@ -250,7 +250,7 @@ fn pictures(formats: &[&Value], duration: Option<f64>) -> Vec<Picture> {
             bytes: size(format, duration),
             has_sound: unknown || has(format, "acodec"),
         };
-        // The same picture often comes twice, as a file and as a stream. The file says its size.
+        // The same picture often comes as a file and as a stream. The app keeps the file, which has a size.
         let exact = |id: &str| formats.iter().any(|one| one["format_id"] == *id && !one["filesize"].is_null());
         let key = (picture.height, picture.fps.round() as u64, format!("{codec:?}"), picture.hdr, picture.ext.clone(), picture.has_sound);
         match best.get(&key) {
@@ -261,7 +261,7 @@ fn pictures(formats: &[&Value], duration: Option<f64>) -> Vec<Picture> {
         }
     }
     let mut list: Vec<Picture> = best.into_values().collect();
-    // A video that carries its sound is only useful where there is no separate one of that size.
+    // A format with picture and sound together is only useful if there is no separate picture of that size.
     let apart: Vec<u32> = list.iter().filter(|one| !one.has_sound).map(|one| one.height).collect();
     list.retain(|one| !one.has_sound || !apart.contains(&one.height));
     list.sort_by(|a, b| (b.height, b.hdr, b.fps as u64, b.bytes).cmp(&(a.height, a.hdr, a.fps as u64, a.bytes)).then_with(|| a.format.cmp(&b.format)));
@@ -277,7 +277,7 @@ fn sounds(formats: &[&Value], duration: Option<f64>) -> Vec<Sound> {
         .collect();
     let preference = |format: &Value| format["language_preference"].as_i64().unwrap_or(-1);
     let highest = only_sound.iter().map(|format| preference(format)).max().unwrap_or(-1);
-    // Without any mark, the first language is as good as any.
+    // If none is marked as the original, the app takes the first language.
     let marked = only_sound.iter().any(|format| preference(format) < highest);
     let first = only_sound.first().and_then(|format| text(format, "language"));
 
@@ -294,7 +294,7 @@ fn sounds(formats: &[&Value], duration: Option<f64>) -> Vec<Sound> {
                     name if name.starts_with("opus") => SoundCodec::Opus,
                     name if name.starts_with("mp3") => SoundCodec::Mp3,
                     name if name.starts_with("ac-3") || name.starts_with("ec-3") => SoundCodec::Ac3,
-                    // When nobody says it, the file does: MP4 carries AAC.
+                    // If the site doesn't give the codec, it comes from the file type. MP4 usually has AAC.
                     "" if matches!(format["ext"].as_str(), Some("mp4" | "m4a")) => SoundCodec::Aac,
                     _ => SoundCodec::Other,
                 },

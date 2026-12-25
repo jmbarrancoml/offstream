@@ -3,7 +3,7 @@ import { appLink, readAddress } from "../extension/address.js";
 import { misplaced } from "./misplaced";
 import { paste as pasteText } from "./scenes";
 
-// The app promises that the usual things take few actions. These tests count them, and fail if one takes more.
+// These tests count the clicks, pastes and keys that the usual tasks need, and fail if one needs more than before.
 
 const bunny = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
 
@@ -14,7 +14,7 @@ class Hand {
 
   async open(query = "?scene=empty") {
     await this.page.goto(`/${query}`);
-    // With another language in its settings, the page starts again to speak it.
+    // If the settings have another language, the page reloads to use it.
     await this.page.locator(`html[lang=${query.match(/language=(\w+)/)?.[1] ?? "en"}] nav`).waitFor();
   }
   async click(what: Locator) {
@@ -88,9 +88,9 @@ for (const screen of ["Library", "Settings"])
 
 test("a link you copied waits in the field and moves nothing", async ({ page }) => {
   const hand = new Hand(page);
-  // The page reads this text, so the test leaves the clipboard of the computer alone.
+  // The page reads this text instead of the computer's clipboard.
   await page.addInitScript((text) => Object.defineProperty(navigator.clipboard, "readText", { value: async () => text }), "https://vimeo.com/1084537");
-  // Slow, so no download ends in the middle and moves the rest.
+  // The downloads are slow so that none finishes during the test and moves the others.
   await hand.open("?speed=0.01");
   const place =() => page.getByRole("region", { name: "Downloading" }).boundingBox();
   await expect(job(page, "Downloading").first()).toBeVisible();
@@ -135,7 +135,7 @@ test("download a list", async ({ page }) => {
   await hand.paste(list);
   await hand.press("Enter");
   await expect(job(page, "Up next").first()).toContainText("of 16 in Open movies");
-  // Of the 16 one isn't public and another is already here.
+  // One of the 16 isn't public, and you already have another.
   await page.getByRole("button", { name: "Library" }).click();
   await page.getByRole("button", { name: "Downloads" }).click();
   await expect(job(page, "Downloading").or(job(page, "Up next"))).toHaveCount(14);
@@ -264,7 +264,7 @@ test("the transcript takes the player to the minute", async ({ page }) => {
   await player.getByRole("searchbox").fill("innocent");
   await player.getByRole("button", { name: /innocent blood/ }).click();
   await expect.poll(() => player.locator("video").evaluate((video: HTMLVideoElement) => video.currentTime)).toBeGreaterThanOrEqual(87);
-  // And the other way round: the transcript goes with the video.
+  // The transcript also marks the line that the video is on.
   const current = player.locator("li [aria-current]");
   await expect(current).toContainText("innocent blood");
   await player.getByRole("searchbox").fill("");
@@ -320,7 +320,7 @@ test("a page that nobody can read gives the video that it loads", async ({ page 
 
 test("a phone sees what it can use", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 780 });
-  // It opens the page with http, and browsers take these away from it.
+  // A phone opens the page over http, where browsers don't have these.
   await page.addInitScript(() => {
     Reflect.deleteProperty(Crypto.prototype, "randomUUID");
     Reflect.deleteProperty(Navigator.prototype, "clipboard");
@@ -380,15 +380,15 @@ test("the keyboard is enough", async ({ page, browserName }) => {
   await hand.paste(bunny);
   const quality = page.getByRole("button", { name: "1080p60" });
   await quality.waitFor();
-  // The link field has the focus, and the sentence comes a few tabs later. On a Mac, Tab skips the buttons
-  // until you turn on "Keyboard navigation" in System Settings, and Option and Tab reaches them anyway.
+  // The link field has the focus, and the sentence is a few tabs later. On a Mac, Tab skips the buttons unless you turn on
+  // "Keyboard navigation" in System Settings. Option and Tab doesn't skip them.
   const next = browserName === "webkit" ? "Alt+Tab" : "Tab";
   for (let i = 0; i < 12 && !(await quality.evaluate((one) => one === document.activeElement)); i++) await page.keyboard.press(next);
   await expect(quality).toBeFocused();
   await page.keyboard.press("Enter");
-  // Nobody presses the arrow before the menu shows.
+  // Waits for the menu before it presses the arrow, like a person would.
   await expect(page.getByRole("menuitemradio").first()).toBeFocused();
-  // Typing goes to the first one that starts like that, 720p60.
+  // Typing selects the first option that starts with those letters, 720p60.
   await page.keyboard.press("7");
   await page.keyboard.press("Enter");
   await expect(page.getByRole("button", { name: "720p60" })).toBeFocused();

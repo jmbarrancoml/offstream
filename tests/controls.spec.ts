@@ -5,7 +5,7 @@ import { bunny, settings, usual } from "../dev/fixture";
 import { asked, asks, copied, ownClipboard, walk, type Step } from "./asked";
 import { paste } from "./scenes";
 
-// Each button of the queue, the library and the followed channels, with what it asks the core for.
+// Tests the buttons of the queue, the library and the followed channels, and the call that each one makes to the core.
 
 const sintel = "https://www.youtube.com/watch?v=eRsGyueVLvQ";
 const mod = "ControlOrMeta";
@@ -18,7 +18,7 @@ async function open(page: Page, screen: keyof typeof en.nav = "downloads", query
 const group = (page: Page, name: string) => page.getByRole("region", { name, exact: true });
 const row = (page: Page, text: string) => page.getByRole("main").getByRole("listitem").filter({ hasText: text });
 const button = (where: Locator, name: string) => where.getByRole("button", { name, exact: true });
-/** Opens a menu and presses one of its lines. */
+/** Opens a menu and clicks one of its items. */
 async function choose(page: Page, menu: Locator, name: string) {
   await menu.click();
   await page.locator("[popover]:popover-open").locator("[role^=menuitem]").filter({ hasText: name }).first().click();
@@ -33,7 +33,7 @@ test("the buttons of a download", async ({ page }) => {
   await asks(page, () => button(active, jobs.pause).first().click(), ["pause", "a"]);
   await asks(page, () => button(active, jobs.resume).click(), ["resume", "a"]);
   await asks(page, () => button(row(page, "Caminandes theme"), jobs.stop).click(), ["remove", "b"]);
-  // The next one takes the place of the one that stopped, and until then the rows move.
+  // The next download starts in its place. Until it does, the rows can still move.
   await expect(group(page, jobs.waiting).getByRole("listitem")).toHaveCount(1);
   await asks(page, () => button(group(page, jobs.waiting), jobs.startNow).click(), ["resume", "e"]);
   await asks(page, () => button(group(page, jobs.done), jobs.show).click(), ["reveal", "/Users/me/Downloads/trailer.mp4"]);
@@ -50,7 +50,7 @@ test("the button of each group", async ({ page }) => {
   await expect(group(page, jobs.done)).toHaveCount(0);
 });
 
-/** Leaves four downloads waiting: the two of the start and two new ones. */
+/** Leaves four downloads waiting: two that were there and two new ones. */
 async function queue(page: Page) {
   await open(page);
   for (const link of ["https://vimeo.com/1", "https://vimeo.com/2"]) {
@@ -90,7 +90,7 @@ test("the name of a button stays while you point at it", async ({ page }) => {
   await pause.hover();
   await expect(tip).toHaveText(en.jobs.pause);
   await tip.hover();
-  // Longer than what it waits to close.
+  // Longer than the tooltip takes to close.
   await page.waitForTimeout(400);
   await expect(tip).toBeVisible();
   await page.mouse.move(0, 0);
@@ -110,7 +110,7 @@ test("the order of the queue", async ({ page }) => {
   await handle(1).press("ArrowUp");
   await expect.poll(moves).toHaveLength(2);
   expect((await moves())[1]).toEqual(["move", "d", "e"]);
-  // Up from the top and down from the bottom there is nowhere to go.
+  // The first one can't go up, and the last one can't go down.
   await handle(0).press("ArrowUp");
   await handle(3).press("ArrowDown");
   expect(await moves()).toHaveLength(2);
@@ -125,7 +125,7 @@ test("the order of the queue", async ({ page }) => {
   await waiting.nth(2).dragTo(waiting.nth(1));
   await expect.poll(moves).toHaveLength(5);
   expect((await moves())[4]).toEqual(["move", "e", "d"]);
-  // The one that you dragged was pale until you let it go.
+  // The dragged row is pale until you drop it.
   for (const at of [0, 1, 2, 3]) await expect(waiting.nth(at)).toHaveCSS("opacity", "1");
 });
 
@@ -255,7 +255,7 @@ test("the search with ⌘K works with the keyboard alone, and with the mouse", a
   const search = page.getByRole("dialog", { name: en.commands.placeholder });
   const field = search.getByRole("combobox");
   const lines = search.getByRole("option");
-  /** The line that is on, which the field also names for who can't see it. */
+  /** The selected command. The field also points to it, for screen readers. */
   const on = async (at: number) => {
     await expect(lines.nth(at)).toHaveAttribute("aria-selected", "true");
     await expect(search.locator("[aria-selected=true]")).toHaveCount(1);
@@ -269,7 +269,7 @@ test("the search with ⌘K works with the keyboard alone, and with the mouse", a
   await on(2);
   await page.keyboard.press("ArrowUp");
   await on(1);
-  // From the first one it goes round to the last.
+  // Going up from the first one selects the last.
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   await on((await lines.count()) - 1);
@@ -295,7 +295,7 @@ test("the search with ⌘K works with the keyboard alone, and with the mouse", a
 
 test("the small things of the menus, the fields and the buttons", async ({ page }) => {
   await open(page, "library");
-  // A click on the glass of a search goes to its field.
+  // A click on the search icon focuses the field.
   const field = page.getByRole("searchbox", { name: en.library.search });
   await field.blur();
   await field.locator("xpath=..").locator("svg").click();
@@ -307,7 +307,7 @@ test("the small things of the menus, the fields and the buttons", async ({ page 
   await expect(line).toBeFocused();
   await page.keyboard.press("Escape");
 
-  // The button to close says that Escape does it too.
+  // The tooltip of the close button also shows the Escape key.
   await page.getByRole("button", { name: en.player.play("Sintel - Open Movie by Blender Foundation") }).click();
   await button(page.getByRole("dialog"), en.player.close).hover();
   await expect(page.locator("[role=tooltip]:popover-open")).toHaveText(`${en.player.close}Esc`);
@@ -338,7 +338,7 @@ test("the time to undo stops while you are on the row", async ({ page }) => {
   await theme.hover();
   await expect.poll(clock).toBe("paused");
   await page.mouse.move(0, 0);
-  // With the keyboard it is the same. Any key tells the browser that somebody uses it.
+  // It also stops with the keyboard. The browser needs a key press first, to know that you're using it.
   await undo.blur();
   await page.keyboard.press("Tab");
   await undo.focus();
@@ -376,7 +376,7 @@ test("a file goes to the Trash when nobody undoes it", async ({ page }) => {
   expect(await asked(page, "trash")).toEqual([]);
   await expect.poll(() => asked(page, "trash"), { timeout: 15_000 }).toEqual([["trash", "3"]]);
   await expect(theme).toHaveCount(0);
-  // One that is still here can come down again, from its menu.
+  // You can download a file again from its menu, even if you still have it.
   await asks(page, () => choose(page, more(page, "Big Buck Bunny, trailer"), en.library.again), ["read", bunny.url, false]);
 });
 
@@ -388,11 +388,11 @@ test("a new name in the library", async ({ page }) => {
   await field.press("Escape");
   await button(page.getByRole("main"), "Caminandes theme").click();
   await expect(field).toBeFocused();
-  // It is all selected, so what you type takes its place.
+  // The whole name is selected, so what you type replaces it.
   await page.keyboard.type("  Llamas ");
   await asks(page, () => field.press("Enter"), ["rename", "3", "Llamas"]);
   await expect(button(page.getByRole("main"), "Llamas")).toBeVisible();
-  // The empty name and the same name change nothing.
+  // An empty name or the same name doesn't change anything.
   for (const name of ["", "Llamas"]) {
     await button(page.getByRole("main"), "Llamas").click();
     await field.fill(name);
@@ -429,7 +429,7 @@ test("the library in each order, and its parts", async ({ page }) => {
   await expect.poll(names).toEqual([music]);
   await page.getByRole("searchbox").fill("nothing like this");
   await expect(page.getByText(en.parts.none("nothing like this"))).toBeVisible();
-  // It isn't empty, so it doesn't explain what the library is for.
+  // The library has files, so it doesn't show the text for an empty one.
   await expect(page.getByText(library.emptyText)).toHaveCount(0);
 });
 
@@ -455,7 +455,7 @@ test("the player opens and closes", async ({ page }) => {
   await asks(page, () => start.click(), ["play", "/Users/me/Downloads/Sintel - Open Movie by Blender Foundation.mp4"], ["transcript", "2"]);
   await button(player, en.player.close).click();
   await expect(player).toBeHidden();
-  // The space bar opens it and closes it, as in the Finder, and a click outside closes it too.
+  // The space bar opens and closes it, like in Finder. A click outside also closes it.
   await start.focus();
   await page.keyboard.press("Space");
   await expect(player).toBeVisible();
@@ -468,7 +468,7 @@ test("the player opens and closes", async ({ page }) => {
   await page.mouse.click(4, 4);
   await expect(player).toBeHidden();
   await start.click();
-  // The browser says that a dialog closed a moment later. If you open it again in between, it stays open.
+  // The browser sends the close event late. If you open the player again before it arrives, it has to stay open.
   await button(player, en.player.close).evaluate(async (close: HTMLElement, play) => {
     close.click();
     await new Promise<void>(queueMicrotask);
@@ -486,7 +486,7 @@ const following = en.following;
 const channel = (page: Page) => row(page, "Blender Studio");
 const year = new Date().getFullYear();
 
-/** What the pretend core starts with for the first channel. */
+/** The first channel of the fake core, as it starts. */
 const first = {
   rules: { noShorts: true, noLives: false, noMembers: true, with: "", without: "", from: "2026-01-01", shortest: null, longest: null, perDay: 3 },
   keep: { count: 20, days: null },
@@ -503,7 +503,7 @@ test("the rules of a channel change only what they say", async ({ page }) => {
   /** The four words of the sentence, in their order. */
   async function word(one: Page, at: number, answer: string) {
     await choose(one, channel(one).locator("button.word").nth(at), answer);
-    // The kinds of video stay open, to turn on several.
+    // The menu with the kinds of video stays open, so you can choose several.
     await one.keyboard.press("Escape");
   }
   const write = (name: string, text: string) => async (one: Page) => {
@@ -514,7 +514,7 @@ test("the rules of a channel change only what they say", async ({ page }) => {
 
   await button(channel(page), following.rules).click();
   await walk<Follow>(page, "saveFollow", 1, { ...first, paused: false } as Follow, [
-    // The first one brings all the parts of the channel, and the comparison starts here.
+    // The first call has all the fields of the channel, so the comparison starts from it.
     { does: "the first change", act: (one) => word(one, 0, following.skip.livesItem), gives: expect.objectContaining({ rules: (rules = { ...rules, noLives: true }) }) },
     rule("Shorts", (one) => word(one, 0, following.skip.shortsItem), { noShorts: false }),
     rule("members", (one) => word(one, 0, following.skip.membersItem), { noMembers: false }),
@@ -574,7 +574,7 @@ test("the menu of a channel", async ({ page }) => {
 test("the podcast of a channel", async ({ page }) => {
   await ownClipboard(page);
   await open(page, "following");
-  // It needs the page for the phone, and without it the app takes you to turn it on.
+  // It needs the page for the phone. If that's off, the app opens its setting.
   await choose(page, more(page, "Blender Studio"), following.podcast);
   await page.locator(`[data-setting="${en.settings.remote}"]`).getByRole("switch").first().click();
   await page.locator("nav").getByRole("button", { name: en.nav.following }).click();

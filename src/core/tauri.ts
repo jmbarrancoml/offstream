@@ -6,7 +6,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { api, type Way } from "@/core/api";
 import type { Screen } from "@/core/core";
 
-/** What can take a while. The rest is answered in the order you ask for it. */
+/** The calls that can take a while. The app answers the others in order. */
 const slow = new Set(["read", "search", "find_tags", "remove", "trash", "bring", "test_notice", "update_engine", "previous_engine"]);
 
 const ask: Way["ask"] = (name, args = {}) => invoke(slow.has(name) ? "ask_slow" : "ask", { name, args });
@@ -21,7 +21,7 @@ const hear: Way["hear"] =
       fresh = true;
       if (on) tell(payload);
     });
-    // What arrives while the first answer is on its way is newer than that answer.
+    // If a change arrives before the first answer, it ignores that answer because it's older.
     void stop.then(() => ask<T>(`get_${topic}`)).then((value) => on && !fresh && tell(value));
     return () => {
       on = false;
@@ -29,7 +29,7 @@ const hear: Way["hear"] =
     };
   };
 
-/** Listens to something that only happens now and then, and has no value to ask for. */
+/** Listens to an event that has no current value to ask for. */
 const on =
   <T>(topic: string) =>
   (tell: (value: T) => void) => {
@@ -46,7 +46,7 @@ export const tauri = () =>
       hear,
       pickText: () => invoke("pick_text"),
       saveText: (name, text) => invoke("save_text", { name, text }),
-      // The covers are files, and the window reads files through an address of its own.
+      // The covers are files on the disk, and the window needs a special address to read them.
       cover: ({ thumbnail }) => thumbnail && convertFileSrc(thumbnail),
     },
     {
@@ -68,7 +68,7 @@ export const tauri = () =>
         const take = () => void invoke<string[]>("take_added").then((links) => links.length && tell(links));
         const added = listen("added", take);
         const paste = listen("paste", () => void clipboard().then((text) => text && tell([text])));
-        // The link that opened the app was there before the window.
+        // A link that opened the app arrives before the window is ready.
         void added.then(take);
         return () => [added, paste].forEach((stop) => void stop.then((run) => run()));
       },

@@ -40,7 +40,7 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
-/// Whoever wants to know what changes: the window, or the command line. The phone asks through the door.
+/// Receives the changes: the window or the command line. The phone asks for them through the door (`door.rs`).
 pub trait Listener: Send + Sync + 'static {
     fn jobs(&self, _: Vec<Job>) {}
     fn library(&self, _: Vec<Item>) {}
@@ -50,17 +50,17 @@ pub trait Listener: Send + Sync + 'static {
     fn finished(&self, _: Job) {}
 }
 
-/// Someone who doesn't want to know.
+/// A listener that ignores the changes.
 pub struct Nobody;
 
 impl Listener for Nobody {}
 
-/// The videos that the app asks for the first time in each list. You can ask for the rest afterwards.
+/// How many videos of a list the app reads at first. You can ask for the rest afterwards.
 const FIRST_LOOK: usize = 200;
 
 /// The log starts again when it passes this size.
 const LONGEST_LOG: u64 = 2_000_000;
-/// A day between one look for a new yt-dlp and the next.
+/// The app looks for a new yt-dlp once a day.
 const DAY: f64 = 86_400.0;
 
 struct Now {
@@ -74,7 +74,7 @@ struct Now {
     unseen: bool,
     last_start: f64,
     closing: bool,
-    /// The passwords of videos, by address. They live as long as the app is open.
+    /// The passwords of videos, by address. The app forgets them when it closes.
     passwords: HashMap<String, String>,
     /// The page and the title of the videos that the app found inside a page, by address.
     pages: HashMap<String, (String, String)>,
@@ -104,7 +104,7 @@ pub struct Core {
 /// Links read at the same time.
 const MOST_READS: usize = 4;
 
-/// Leaves its place to the next link when it goes away.
+/// The place of a link that is being read. The next link takes it when this is dropped.
 struct Turn<'a>(&'a Core);
 
 impl Drop for Turn<'_> {
@@ -125,7 +125,7 @@ impl Core {
     pub fn open_with(folder: PathBuf, programs: PathBuf, listener: impl Listener) -> Result<Arc<Self>, String> {
         fs::create_dir_all(folder.join("covers")).map_err(|error| error.to_string())?;
         let store = Store::open(&folder.join("app.db")).map_err(|error| error.to_string())?;
-        // After closing badly twice in a row, the queue waits for you. One of its videos may be the cause.
+        // After two crashes in a row the queue starts paused, because one of its videos may be the cause.
         let crashes: u32 = store.read_note("crashes").unwrap_or(0);
         let _ = store.note("crashes", &(crashes + 1));
         let mut jobs = store.jobs().unwrap_or_default();
@@ -153,7 +153,7 @@ impl Core {
 
     // ---- Links
 
-    /// Reads a link. It waits if yt-dlp is still on its way. With `all`, a list comes to its end however long it is.
+    /// Reads a link. It waits if yt-dlp is still being installed. With `all`, it reads a list to the end.
     pub fn read(&self, url: &str, all: bool) -> Result<Ready, Trouble> {
         if !links::is_web(url) {
             return Err(Trouble::new(TroubleKind::Unsupported, "That isn't a web link"));
@@ -181,11 +181,11 @@ impl Core {
         Some(self.ready(Probe::light("", ""), Some(list)))
     }
 
-    /// Adds to what a link has the choice to start with and what you downloaded before.
+    /// Adds the default choice for a link, and whether you downloaded it before.
     fn ready(&self, mut probe: Probe, mut list: Option<List>) -> Ready {
         if let Some((page, title)) = self.now().pages.get(&probe.url) {
             probe.from = Some(page.clone());
-            // The address of a stream ends in something like "master.m3u8", and the page says what it is.
+            // A stream's address ends in something like "master.m3u8", so the title comes from the page.
             if !title.is_empty() {
                 probe.title = title.clone();
             }
@@ -217,12 +217,12 @@ impl Core {
             if found.as_ref().is_err_and(|trouble| trouble.kind == TroubleKind::Region) && settings.proxy.is_some() {
                 found = self.look_at(&url, item, most, tools, settings, true);
             }
-            // Now and then a site answers with nothing and gives no reason, and it answers well the second time.
+            // Sometimes a site gives an empty answer without a reason, and a second try works.
             if found.as_ref().is_err_and(|trouble| trouble.kind == TroubleKind::Unknown) {
                 found = self.look_at(&url, item, most, tools, settings, false);
             }
             if let Err(trouble) = &found {
-                // yt-dlp says "generic" of the sites that it doesn't know, and gallery-dl may know them.
+                // yt-dlp uses "generic" for sites it doesn't know. gallery-dl may know them.
                 let photos = matches!(trouble.kind, TroubleKind::Photos | TroubleKind::Unsupported | TroubleKind::Unknown) || trouble.detail.contains("[generic]");
                 if let Some(probe) = tools.gallery.as_ref().filter(|_| photos).and_then(|gallery| gallery::look_at(gallery, &url, settings, &self.way(&url, false, settings))) {
                     return Ok(Found::Video(probe));
@@ -239,7 +239,7 @@ impl Core {
         Err(Trouble::new(TroubleKind::Unsupported, "The link redirects too many times"))
     }
 
-    /// What nobody sees in the arguments: the account for a site and the password of a video.
+    /// The account for a site and the password of a video, which don't go in the arguments.
     fn way(&self, url: &str, blocked: bool, settings: &Settings) -> Way {
         let account = settings.accounts.iter().find(|account| links::is_at(url, &account.site));
         let account = account.and_then(|account| Some((account.user.as_str(), secrets::read(&self.folder, &account.site)?)));
@@ -258,7 +258,7 @@ impl Core {
         self.now().pages.insert(url.into(), (page.into(), title.trim().into()));
     }
 
-    /// From now on, the app writes nothing down about the links that you paste.
+    /// Turns on the private mode. The links you paste from now on aren't saved or logged.
     pub fn go_private(&self, on: bool) {
         self.now().private = on;
     }
@@ -296,7 +296,7 @@ impl Core {
         Err(Trouble::new(kind, detail))
     }
 
-    /// Waits until fewer than `MOST_READS` links are being read. Fifty at once would look like an attack to a site.
+    /// Waits until fewer than `MOST_READS` links are being read. A site could block you for fifty at once.
     fn take_turn(&self) -> Turn<'_> {
         let mut reading = self.reading.lock().unwrap_or_else(|broken| broken.into_inner());
         while *reading >= MOST_READS {
@@ -337,22 +337,22 @@ impl Core {
         secrets::save(&self.folder, site, password)
     }
 
-    /// The settings as a text to keep or to take to another computer. The keys of other services stay out of it.
+    /// The settings as text, for a backup or another computer. It leaves out the keys of other services.
     pub fn export_settings(&self) -> String {
         let settings = Settings { notices: vec![], remote: Remote::default(), ..self.settings() };
         serde_json::to_string_pretty(&settings).expect("our own types always become JSON")
     }
 
-    /// Goes back to the first settings. The recipes and the accounts stay.
+    /// Goes back to the default settings. It keeps the recipes and the accounts.
     pub fn reset_settings(self: &Arc<Self>) {
         let mine = self.settings();
         self.save_settings(Settings { recipes: mine.recipes, accounts: mine.accounts, notices: mine.notices, language: mine.language, ..Settings::default() });
     }
 
-    /// Takes the settings of a file. The parts that can run programs stay out, because the file may come from someone else.
+    /// Loads the settings from a file. It skips the parts that can run programs, because the file may come from someone else.
     pub fn import_settings(self: &Arc<Self>, text: &str) -> Result<(), String> {
         let settings: Settings = serde_json::from_str(text).map_err(|_| "This file doesn't have settings from this app".to_string())?;
-        // The file doesn't have the keys of other services, so the ones of this computer stay.
+        // The file doesn't have the keys of other services, so this computer keeps its own.
         self.save_settings(Settings { notices: self.settings().notices, ..self.safe_settings(settings) });
         Ok(())
     }
@@ -373,7 +373,7 @@ impl Core {
         self.voice.engine(engine);
     }
 
-    /// Installs what is missing, without making the window wait, and looks for a new yt-dlp once a day.
+    /// Installs what is missing in the background, and looks for a new yt-dlp once a day.
     fn prepare_engine(self: Arc<Self>) {
         std::thread::spawn(move || {
             let settings = self.settings();
@@ -464,12 +464,10 @@ impl Core {
         if fs::metadata(&path).is_ok_and(|file| file.len() > LONGEST_LOG) {
             let _ = fs::rename(&path, path.with_extension("old.txt"));
         }
-        if let Ok(mut file) = fs::File::options().create(true).append(true).open(path) {
-            let _ = writeln!(file, "{} {text}", files::now() as u64);
-        }
+        let _ = files::add_line(&path, &format!("{} {text}", files::now() as u64));
     }
 
-    /// Stops everything and remembers that it closed well. What was running goes on the next time.
+    /// Stops the downloads and notes that the app closed normally. The downloads continue the next time you open it.
     pub fn close(&self) {
         {
             let mut now = self.now();
